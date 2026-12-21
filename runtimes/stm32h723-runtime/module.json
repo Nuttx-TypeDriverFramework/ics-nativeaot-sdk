@@ -1,0 +1,7 @@
+{
+  "id": "ICS.stm32h723.Runtime",
+  "kind": "dotnet-runtime",
+  "version": "1.0.0",
+  "displayName": "ICS STM32H723 (.NET NativeAOT Runtime)",
+  "description": "Prebuilt NuttX + .NET 10 NativeAOT base runtime for ICS STM32H723ZG."
+}

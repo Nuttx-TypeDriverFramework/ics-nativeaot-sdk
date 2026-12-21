@@ -1,0 +1,10 @@
+{
+  "image1": {
+    "role": "Full",
+    "source": "SDRAM"
+  },
+  "image2": {
+    "role": "None",
+    "source": "None"
+  }
+}

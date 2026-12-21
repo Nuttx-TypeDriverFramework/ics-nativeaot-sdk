@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "ICS.stm32h723.Runtime",
+  "version": "1.0.0",
+  "displayName": "ICS STM32H723 (.NET NativeAOT Runtime)",
+  "board": "ics-stm32h723zg",
+  "arch": {
+    "targetArch": "arm",
+    "cpuFlags": [
+      "-mcpu=cortex-m7",
+      "-march=armv7e-m",
+      "-mfpu=fpv5-d16",
+      "-mfloat-abi=hard",
+      "-mthumb"
+    ],
+    "defines": [
+      "STM32H7",
+      "STM32H723xx"
+    ]
+  },
+  "supportedImageKinds": [
+    "Full",
+    "FrozenCore",
+    "UserApp"
+  ],
+  "supportedExecModes": [
+    "RAM",
+    "XIP"
+  ],
+  "includedLibraries": [
+    "NuttX.Typed"
+  ]
+}

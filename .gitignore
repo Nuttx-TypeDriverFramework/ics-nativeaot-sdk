@@ -1,0 +1,15 @@
+# Build outputs & intermediate artifacts
+build/
+bin/
+obj/
+*.elf
+__pycache__/
+*.py[cod]
+
+# IDE & OS
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store

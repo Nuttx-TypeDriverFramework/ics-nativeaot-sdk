@@ -1,0 +1,26 @@
+using System;
+using David.Common.UpdateFileV13;
+using BinMake;
+
+// Created once in the NativeAOT output directory. Edit this copy to set the
+// product name, version, encryption, signing policy, or other release metadata.
+public class GenerateS19Option : IGenerateS19OptionV13
+{
+    public FirmwareInfo GetFirmwareInfo()
+    {
+        FirmwareInfo fi = new FirmwareInfo();
+        fi.FirmwareName = "@ICS_NATIVEAOT_IMAGE_KIND@";
+        fi.EntryPointOffset = 0x0;
+        fi.ManufacturerVersion = new byte[] { 6, 5, 4, 3, 2, 1 };
+        fi.TransferEncryptionAlgorithmName = "none";
+        fi.Force = new byte[] {
+            0xAA, 0xEE, 0x2E, 0x9B, 0xAA, 0xD1, 0xB5, 0x72,
+            0xF1, 0x29, 0xEC, 0xDF, 0x12, 0xA0, 0x65, 0xA8
+        };
+        fi.HashAlgorithmName = "SHA256";
+        // BinMake uses this value to choose RSA padding. The key path is passed
+        // by the build command, so SignaturePrivateKeyFile is intentionally absent.
+        fi.SignatureAlgorithmName = "RSA_PKCS1";
+        return fi;
+    }
+}

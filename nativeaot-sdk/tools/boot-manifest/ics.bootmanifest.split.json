@@ -1,0 +1,10 @@
+{
+  "image1": {
+    "role": "FrozenCore",
+    "source": "NOR"
+  },
+  "image2": {
+    "role": "UserApp",
+    "source": "SD"
+  }
+}
