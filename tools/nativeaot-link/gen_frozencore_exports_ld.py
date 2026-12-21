@@ -195,7 +195,8 @@ def write_if_changed(path: Path, content: str) -> None:
     os.close(descriptor)
     temporary = Path(temporary_name)
     try:
-        temporary.write_text(content, encoding="utf-8", newline="\n")
+        with temporary.open("w", encoding="utf-8", newline="\n") as out_f:
+            out_f.write(content)
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)

@@ -615,7 +615,8 @@ def main() -> int:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         previous = args.output.read_text(encoding="utf-8") if args.output.exists() else None
         if previous != script:
-            args.output.write_text(script, encoding="utf-8", newline="\n")
+            with args.output.open("w", encoding="utf-8", newline="\n") as out_f:
+                out_f.write(script)
 
         print(f"[INFO] Board layout: {layout.path}")
         print(f"[INFO] Image: {args.image_kind} {args.execution_mode}")
