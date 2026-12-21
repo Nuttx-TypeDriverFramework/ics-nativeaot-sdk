@@ -22,6 +22,10 @@
     "NuttX.Typed"
   ],
   "baseFirmwareFile": "runtime/ics_nuttx_aot_runtime_enc.bin",
-  "baseFirmwareHash": "sha256:75c524a328c2dfbdb398f56e3c3680486494304dd7017e43d4db522fa7a37964",
-  "exportedFunctionCount": 1930
+  "baseFirmwareHash": "sha256:ab2220d35d4f6d6fadbff284e6bdf4d65b57f28ee6a8ffff0aa03f3c7f6efcb7",
+  "exportedFunctionCount": 1930,
+  "devicetree": {
+    "dir": "devicetree",
+    "baseBoardDll": "Stm32H723AotBase.dll"
+  }
 }
