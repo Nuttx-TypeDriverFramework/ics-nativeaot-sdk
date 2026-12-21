@@ -1,0 +1,18 @@
+{
+  "version": 3,
+  "alignment": "0x400",
+  "image_header_size": "0x1000",
+  "regions": {
+    "RAM": {
+      "origin": "0xC0000000",
+      "limit": "0xC4000000"
+    },
+    "XIP": {
+      "origin": "0x90000000",
+      "limit": "0x94000000"
+    }
+  },
+  "fullapp": ["RAM", "XIP"],
+  "frozencore": ["RAM", "XIP"],
+  "userapp": ["RAM", "XIP"]
+}

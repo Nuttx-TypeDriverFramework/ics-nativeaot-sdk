@@ -1,8 +1,9 @@
 # Build outputs & intermediate artifacts
-build/
 bin/
 obj/
+artifacts/
 *.elf
+*.pdb
 __pycache__/
 *.py[cod]
 

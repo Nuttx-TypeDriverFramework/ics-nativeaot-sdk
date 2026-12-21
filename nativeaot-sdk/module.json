@@ -1,7 +1,0 @@
-{
-  "id": "Nuttx.NativeAot.Sdk",
-  "kind": "dotnet-aot-sdk",
-  "version": "1.0.0",
-  "displayName": "NuttX NativeAOT C# App SDK",
-  "description": "Proprietary NativeAOT ILC/Linker MSBuild SDK for NuttX C# embedded apps."
-}

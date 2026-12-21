@@ -1,7 +1,0 @@
-{
-  "displayName": "ICS Proprietary NativeAOT SDK & Board Runtimes",
-  "modules": [
-    "nativeaot-sdk",
-    "runtimes/stm32h723-runtime"
-  ]
-}

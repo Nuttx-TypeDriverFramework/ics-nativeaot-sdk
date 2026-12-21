@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "ICS.stm32h723-aot-base.Runtime",
+  "version": "1.0.0",
+  "displayName": "ICS stm32h723-aot-base (.NET NativeAOT Runtime)",
+  "board": "stm32h723-aot-base",
+  "arch": {
+    "targetArch": "arm",
+    "cpuFlags": [],
+    "defines": []
+  },
+  "supportedImageKinds": [
+    "Full",
+    "FrozenCore",
+    "UserApp"
+  ],
+  "supportedExecModes": [
+    "RAM",
+    "XIP"
+  ],
+  "includedLibraries": [
+    "NuttX.Typed"
+  ],
+  "baseFirmwareFile": "runtime/ics_nuttx_aot_runtime_enc.bin",
+  "baseFirmwareHash": "sha256:75c524a328c2dfbdb398f56e3c3680486494304dd7017e43d4db522fa7a37964",
+  "exportedFunctionCount": 1930
+}

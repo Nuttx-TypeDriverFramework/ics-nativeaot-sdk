@@ -1,0 +1,775 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Import single-file user settings (IcsArmToolchainBin, etc.) from NuttX SDK Manager -->
+  <Import Project="$(LocalAppData)\NuttxSdk\nuttx-sdk.props"
+          Condition="'$(LocalAppData)' != '' and Exists('$(LocalAppData)\NuttxSdk\nuttx-sdk.props')" />
+
+  <PropertyGroup>
+    <!-- Unified flat NuttX NativeAOT SDK root (computed relative to build\msbuild\Nuttx.NativeAot.targets) -->
+    <NuttxNativeAotSdkRoot Condition="'$(NuttxNativeAotSdkRoot)' == '' and '$(IcsCSharpSdk)' != ''">$(IcsCSharpSdk)</NuttxNativeAotSdkRoot>
+    <NuttxNativeAotSdkRoot Condition="'$(NuttxNativeAotSdkRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</NuttxNativeAotSdkRoot>
+    <IcsCSharpSdk Condition="'$(IcsCSharpSdk)' == '' and '$(NuttxNativeAotSdkRoot)' != ''">$(NuttxNativeAotSdkRoot)</IcsCSharpSdk>
+
+    <!-- Board selection: NuttxBoard / IcsBoard -> $(NuttxNativeAotSdkRoot)\runtimes\$(NuttxBoard) -->
+    <NuttxBoard Condition="'$(NuttxBoard)' == '' and '$(IcsBoard)' != ''">$(IcsBoard)</NuttxBoard>
+    <IcsBoard Condition="'$(IcsBoard)' == '' and '$(NuttxBoard)' != ''">$(NuttxBoard)</IcsBoard>
+    <IcsBoardSupportPackage Condition="'$(IcsBoardSupportPackage)' == '' and '$(NuttxRuntimeBoardRoot)' != ''">$(NuttxRuntimeBoardRoot)</IcsBoardSupportPackage>
+    <IcsBoardSupportPackage Condition="'$(IcsBoardSupportPackage)' == '' and '$(NuttxBoard)' != ''">$(NuttxNativeAotSdkRoot)\runtimes\$(NuttxBoard)</IcsBoardSupportPackage>
+    <IcsNativeAotImageKind Condition="'$(IcsNativeAotImageKind)' == '' and '$(NuttxAotImageKind)' != ''">$(NuttxAotImageKind)</IcsNativeAotImageKind>
+    <IcsNativeAotExecutionMode Condition="'$(IcsNativeAotExecutionMode)' == '' and '$(NuttxAotExecMode)' != ''">$(NuttxAotExecMode)</IcsNativeAotExecutionMode>
+
+    <IcsEnableNuttxAot>false</IcsEnableNuttxAot>
+    <IcsEnableNuttxAot Condition="'$(NuttxNativeAotSdkRoot)' != '' and '$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'linux-arm'">true</IcsEnableNuttxAot>
+
+    <!-- Zero-boilerplate defaults for NuttX NativeAOT user projects -->
+    <DisableUnsupportedError Condition="'$(DisableUnsupportedError)' == '' and '$(IcsEnableNuttxAot)' == 'true'">true</DisableUnsupportedError>
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == '' and '$(IcsEnableNuttxAot)' == 'true'">true</InvariantGlobalization>
+    <AllowUnsafeBlocks Condition="'$(AllowUnsafeBlocks)' == '' and '$(IcsEnableNuttxAot)' == 'true'">true</AllowUnsafeBlocks>
+
+    <!-- Resolve bundled .NET 10 NativeAOT toolchain directly from unified SDK root -->
+    <IcsToolchainDir Condition="'$(IcsToolchainDir)' == '' and '$(NuttxIlcRoot)' != ''">$(NuttxIlcRoot)</IcsToolchainDir>
+    <IcsToolchainDir Condition="'$(IcsToolchainDir)' == ''">$(NuttxNativeAotSdkRoot)\toolchain</IcsToolchainDir>
+    <_NuttxIlcRoot>$(IcsToolchainDir)</_NuttxIlcRoot>
+
+    <!-- Protected assembly support: user sets IcsProtectedAssemblyLicense in their csproj to enable encryption -->
+    <!-- Must be before IlcToolsPath so the condition resolves correctly -->
+    <_IcsEnableProtectedAssembly Condition="'$(IcsProtectedAssemblyLicense)' != ''">true</_IcsEnableProtectedAssembly>
+
+    <!-- Extra licenses from third-party protected assemblies (decryption only, no encryption) -->
+    <_IcsEnableProtectedExtraLicenses Condition="'$(IcsProtectedAssemblyExtraLicenses)' != ''">true</_IcsEnableProtectedExtraLicenses>
+
+    <!-- NativeAOT application and reference-universe configurations are
+         independent. Configuration continues to control this project's
+         optimization, symbols, and output directories. The reference axis
+         selects one coherent CoreLib/framework/SDK/project-reference ABI. -->
+    <_IcsManagedConfigurationUpper>$([System.String]::Copy('$(Configuration)').ToUpperInvariant())</_IcsManagedConfigurationUpper>
+    <IcsNativeAotManagedConfiguration Condition="'$(_IcsManagedConfigurationUpper)' == 'DEBUG'">Debug</IcsNativeAotManagedConfiguration>
+    <IcsNativeAotManagedConfiguration Condition="'$(_IcsManagedConfigurationUpper)' == 'RELEASE'">Release</IcsNativeAotManagedConfiguration>
+
+    <!-- A UserApp normally consumes the same reference universe that produced
+         its selected FrozenCore. Other image kinds retain Configuration as
+         their default. An explicit reference configuration always wins. -->
+    <_IcsFrozenCoreConfigurationUpper Condition="'$(IcsFrozenCoreConfiguration)' != ''">$([System.String]::Copy('$(IcsFrozenCoreConfiguration)').ToUpperInvariant())</_IcsFrozenCoreConfigurationUpper>
+    <IcsNativeAotFrozenCoreConfiguration Condition="'$(_IcsFrozenCoreConfigurationUpper)' == 'DEBUG'">Debug</IcsNativeAotFrozenCoreConfiguration>
+    <IcsNativeAotFrozenCoreConfiguration Condition="'$(_IcsFrozenCoreConfigurationUpper)' == 'RELEASE'">Release</IcsNativeAotFrozenCoreConfiguration>
+    <IcsNativeAotReferenceConfiguration Condition="'$(IcsNativeAotReferenceConfiguration)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsNativeAotFrozenCoreConfiguration)' != ''">$(IcsNativeAotFrozenCoreConfiguration)</IcsNativeAotReferenceConfiguration>
+    <IcsNativeAotReferenceConfiguration Condition="'$(IcsNativeAotReferenceConfiguration)' == ''">$(IcsNativeAotManagedConfiguration)</IcsNativeAotReferenceConfiguration>
+    <_IcsNativeAotReferenceConfigurationUpper Condition="'$(IcsNativeAotReferenceConfiguration)' != ''">$([System.String]::Copy('$(IcsNativeAotReferenceConfiguration)').ToUpperInvariant())</_IcsNativeAotReferenceConfigurationUpper>
+    <_IcsNativeAotReferenceConfigurationCanonical Condition="'$(_IcsNativeAotReferenceConfigurationUpper)' == 'DEBUG'">Debug</_IcsNativeAotReferenceConfigurationCanonical>
+    <_IcsNativeAotReferenceConfigurationCanonical Condition="'$(_IcsNativeAotReferenceConfigurationUpper)' == 'RELEASE'">Release</_IcsNativeAotReferenceConfigurationCanonical>
+    <_IcsIlcBasePath Condition="'$(_IcsIlcBasePath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(OS)' == 'Windows_NT' and '$(_IcsNativeAotReferenceConfigurationCanonical)' != ''">$(_NuttxIlcRoot)\runtime\linux-arm\net10\$(_IcsNativeAotReferenceConfigurationCanonical)</_IcsIlcBasePath>
+    <!-- IlcToolsPath: on Windows point at the SDK-shipped ilc.exe; on Linux,
+         leave it empty so ILC's RID-based default (runtime.linux-x64.../ilc)
+         is used instead of trying to execute a Windows .exe. -->
+    <IlcToolsPath Condition="'$(IlcToolsPath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(OS)' == 'Windows_NT'">$(_NuttxIlcRoot)\compiler</IlcToolsPath>
+    <IlcFrameworkNativePath Condition="'$(IlcFrameworkNativePath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(_IcsIlcBasePath)' != ''">$(_IcsIlcBasePath)\native</IlcFrameworkNativePath>
+    <IlcFrameworkPath Condition="'$(IlcFrameworkPath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(_IcsIlcBasePath)' != ''">$(_IcsIlcBasePath)\lib</IlcFrameworkPath>
+    <IlcSdkPath Condition="'$(IlcSdkPath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(_IcsIlcBasePath)' != ''">$(_IcsIlcBasePath)\native</IlcSdkPath>
+    <IlcFrameworkNativePath Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IlcFrameworkNativePath)' != '' and !HasTrailingSlash('$(IlcFrameworkNativePath)')">$(IlcFrameworkNativePath)\</IlcFrameworkNativePath>
+    <IlcFrameworkPath Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IlcFrameworkPath)' != '' and !HasTrailingSlash('$(IlcFrameworkPath)')">$(IlcFrameworkPath)\</IlcFrameworkPath>
+
+    <!-- Mandatory explicit TLS-enabled ARM GCC bin directory (no silent PATH fallback).
+         Accepts either the toolchain bin/ dir or its root dir via IcsArmToolchainBin (from nuttx-sdk.props or -p:IcsArmToolchainBin=...). -->
+    <_IcsArmGccExeName Condition="'$(OS)' == 'Windows_NT'">arm-none-eabi-gcc.exe</_IcsArmGccExeName>
+    <_IcsArmGccExeName Condition="'$(OS)' != 'Windows_NT'">arm-none-eabi-gcc</_IcsArmGccExeName>
+    <IcsArmToolchainBin Condition="'$(IcsArmToolchainBin)' == '' and '$(NuttxArmGccBin)' != ''">$(NuttxArmGccBin)</IcsArmToolchainBin>
+    <_IcsGccBin Condition="'$(IcsArmToolchainBin)' != '' and Exists('$(IcsArmToolchainBin)\$(_IcsArmGccExeName)')">$(IcsArmToolchainBin)</_IcsGccBin>
+    <_IcsGccBin Condition="'$(_IcsGccBin)' == '' and '$(IcsArmToolchainBin)' != '' and Exists('$(IcsArmToolchainBin)\bin\$(_IcsArmGccExeName)')">$(IcsArmToolchainBin)\bin</_IcsGccBin>
+
+    <IcsNativeAotUserCmakeGenerator Condition="'$(IcsNativeAotUserCmakeGenerator)' == ''">Ninja</IcsNativeAotUserCmakeGenerator>
+    <IcsNativeAotEnableBinMake Condition="'$(IcsNativeAotEnableBinMake)' == ''">true</IcsNativeAotEnableBinMake>
+    <!-- Compiler/contract verification mode. It produces and stages all ILC
+         artifacts, but deliberately stops before the board-specific native link. -->
+    <IcsNativeAotSkipFinalLink Condition="'$(IcsNativeAotSkipFinalLink)' == ''">false</IcsNativeAotSkipFinalLink>
+    <IcsNativeAotImageKind Condition="'$(IcsNativeAotImageKind)' == ''">Full</IcsNativeAotImageKind>
+    <IcsNativeAotExecutionMode Condition="'$(IcsNativeAotExecutionMode)' == '' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp')">RAM</IcsNativeAotExecutionMode>
+    <_IcsNativeAotExecutionMode Condition="'$(IcsNativeAotExecutionMode)' != ''">$([System.String]::Copy('$(IcsNativeAotExecutionMode)').ToUpperInvariant())</_IcsNativeAotExecutionMode>
+    <_IcsNativeAotExecutionModeLower Condition="'$(_IcsNativeAotExecutionMode)' != ''">$([System.String]::Copy('$(_IcsNativeAotExecutionMode)').ToLowerInvariant())</_IcsNativeAotExecutionModeLower>
+    <!-- A UserApp selects the FrozenCore execution mode independently. Combined
+         suite names are intentionally unsupported. -->
+    <IcsNativeAotFrozenCoreExecutionMode Condition="'$(IcsFrozenCoreExecutionMode)' != ''">$([System.String]::Copy('$(IcsFrozenCoreExecutionMode)').ToUpperInvariant())</IcsNativeAotFrozenCoreExecutionMode>
+    <_IcsNativeAotFrozenCoreExecutionMode Condition="'$(IcsNativeAotFrozenCoreExecutionMode)' != ''">$([System.String]::Copy('$(IcsNativeAotFrozenCoreExecutionMode)').ToUpperInvariant())</_IcsNativeAotFrozenCoreExecutionMode>
+    <_IcsNativeAotFrozenCoreExecutionModeLower Condition="'$(_IcsNativeAotFrozenCoreExecutionMode)' != ''">$([System.String]::Copy('$(_IcsNativeAotFrozenCoreExecutionMode)').ToLowerInvariant())</_IcsNativeAotFrozenCoreExecutionModeLower>
+    <IlcResilient Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp'">false</IlcResilient>
+    <IcsNativeAotTargetName Condition="'$(IcsNativeAotTargetName)' == ''">$(IcsNativeAotImageKind).elf</IcsNativeAotTargetName>
+    <IcsBuildRootDirName Condition="'$(IcsBuildRootDirName)' == ''">ics.build</IcsBuildRootDirName>
+    <IcsBuildRoot Condition="'$(IcsBuildRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IcsBuildRootDirName)'))</IcsBuildRoot>
+    <IcsNativeAotProjectDirName Condition="'$(IcsNativeAotProjectDirName)' == '' and '$(IcsNativeAotImageKind)' == 'Full'">$(IcsBuildRootDirName)\ics.nativeaot.full.$(_IcsNativeAotExecutionModeLower)</IcsNativeAotProjectDirName>
+    <IcsNativeAotProjectDirName Condition="'$(IcsNativeAotProjectDirName)' == '' and '$(IcsNativeAotImageKind)' == 'FrozenCore'">$(IcsBuildRootDirName)\ics.nativeaot.frozencore.$(_IcsNativeAotExecutionModeLower)</IcsNativeAotProjectDirName>
+    <IcsNativeAotProjectDirName Condition="'$(IcsNativeAotProjectDirName)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp'">$(IcsBuildRootDirName)\ics.nativeaot.userapp.$(_IcsNativeAotExecutionModeLower)</IcsNativeAotProjectDirName>
+    <IcsNativeAotProjectDirName Condition="'$(IcsNativeAotProjectDirName)' == ''">$(IcsBuildRootDirName)\ics.nativeaot.monolithic</IcsNativeAotProjectDirName>
+    <IcsBootManifestConfig Condition="'$(IcsBootManifestConfig)' == ''">$(MSBuildProjectDirectory)\ics.bootmanifest.json</IcsBootManifestConfig>
+    <IcsBootManifestOutputDir Condition="'$(IcsBootManifestOutputDir)' == ''">$(IcsBuildRoot)\ics.nativeaot.bootmanifest\$(Configuration)</IcsBootManifestOutputDir>
+    <IcsBootManifestOutput Condition="'$(IcsBootManifestOutput)' == ''">$(IcsBootManifestOutputDir)\bootmanifest.bin</IcsBootManifestOutput>
+    <IcsBootManifestReport Condition="'$(IcsBootManifestReport)' == ''">$(IcsBootManifestOutputDir)\bootmanifest.report.txt</IcsBootManifestReport>
+    <IcsBootManifestInput Condition="'$(IcsBootManifestInput)' == ''">$(IcsBootManifestOutput)</IcsBootManifestInput>
+    <IcsBootManifestPython Condition="'$(IcsBootManifestPython)' == '' and '$(OS)' == 'Windows_NT'">python</IcsBootManifestPython>
+    <IcsBootManifestPython Condition="'$(IcsBootManifestPython)' == '' and '$(OS)' != 'Windows_NT'">python3</IcsBootManifestPython>
+    <IcsFirmwarePackagePython Condition="'$(IcsFirmwarePackagePython)' == ''">$(IcsBootManifestPython)</IcsFirmwarePackagePython>
+    <_IcsFirmwarePackageTool>$(NuttxNativeAotSdkRoot)\tools\nativeaot-link\firmware_package.py</_IcsFirmwarePackageTool>
+    <_IcsBinMakeTool>$(NuttxNativeAotSdkRoot)\tools\binmake\BinMake.exe</_IcsBinMakeTool>
+    <_IcsBootManifestToolDir>$(NuttxNativeAotSdkRoot)\tools\boot-manifest</_IcsBootManifestToolDir>
+    <_IcsBootManifestGenerator>$(_IcsBootManifestToolDir)\generate_boot_manifest.py</_IcsBootManifestGenerator>
+    <_IcsBootManifestDumpTool>$(_IcsBootManifestToolDir)\dump_boot_manifest.py</_IcsBootManifestDumpTool>
+    <_IcsBootManifestFullTemplate>$(_IcsBootManifestToolDir)\ics.bootmanifest.full.json</_IcsBootManifestFullTemplate>
+    <_IcsBootManifestSplitTemplate>$(_IcsBootManifestToolDir)\ics.bootmanifest.split.json</_IcsBootManifestSplitTemplate>
+    <IcsGenerateBootManifest Condition="'$(IcsGenerateBootManifest)' == '' and Exists('$(IcsBootManifestConfig)')">true</IcsGenerateBootManifest>
+    <IcsGenerateBootManifest Condition="'$(IcsGenerateBootManifest)' == ''">false</IcsGenerateBootManifest>
+    <IcsFrozenCoreOutputDir Condition="'$(IcsFrozenCoreOutputDir)' == '' and '$(IcsNativeAotImageKind)' == 'FrozenCore'">$(MSBuildProjectDirectory)\$(IcsNativeAotProjectDirName)</IcsFrozenCoreOutputDir>
+    <IcsFrozenCoreOutputDir Condition="'$(IcsFrozenCoreOutputDir)' == '' and '$(_IcsNativeAotFrozenCoreExecutionModeLower)' != ''">$(IcsBuildRoot)\ics.nativeaot.frozencore.$(_IcsNativeAotFrozenCoreExecutionModeLower)</IcsFrozenCoreOutputDir>
+    <IcsNativeAotFrozenCoreElf Condition="'$(IcsNativeAotFrozenCoreElf)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsFrozenCoreOutputDir)' != '' and '$(IcsNativeAotFrozenCoreConfiguration)' != ''">$(IcsFrozenCoreOutputDir)\build\$(IcsNativeAotFrozenCoreConfiguration)\FrozenCore.elf</IcsNativeAotFrozenCoreElf>
+    <IcsNativeAotFrozenCoreContract Condition="'$(IcsNativeAotFrozenCoreContract)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsFrozenCoreOutputDir)' != '' and '$(IcsNativeAotFrozenCoreConfiguration)' != ''">$(IcsFrozenCoreOutputDir)\build\$(IcsNativeAotFrozenCoreConfiguration)\nativeaot_inputs\FrozenCore.contract.xml</IcsNativeAotFrozenCoreContract>
+    <IcsNativeAotFrozenCoreExports Condition="'$(IcsNativeAotFrozenCoreExports)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsFrozenCoreOutputDir)' != '' and '$(IcsNativeAotFrozenCoreConfiguration)' != ''">$(IcsFrozenCoreOutputDir)\build\$(IcsNativeAotFrozenCoreConfiguration)\FrozenCore.exports.ld</IcsNativeAotFrozenCoreExports>
+    <IcsNativeAotFrozenCoreExportSymbols Condition="'$(IcsNativeAotFrozenCoreExportSymbols)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsFrozenCoreOutputDir)' != '' and '$(IcsNativeAotFrozenCoreConfiguration)' != ''">$(IcsFrozenCoreOutputDir)\build\$(IcsNativeAotFrozenCoreConfiguration)\nativeaot_inputs\FrozenCore.exports.symbols</IcsNativeAotFrozenCoreExportSymbols>
+    <IcsNativeAotFrozenCoreArtifactsDir Condition="'$(IcsNativeAotFrozenCoreArtifactsDir)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsFrozenCoreOutputDir)' != '' and '$(IcsNativeAotFrozenCoreConfiguration)' != ''">$(IcsFrozenCoreOutputDir)\build\$(IcsNativeAotFrozenCoreConfiguration)</IcsNativeAotFrozenCoreArtifactsDir>
+    <IcsNativeAotFrozenCoreContractOutput Condition="'$(IcsNativeAotFrozenCoreContractOutput)' == ''">$(IcsFrozenCoreOutputDir)\build\$(Configuration)\nativeaot_inputs\FrozenCore.contract.xml</IcsNativeAotFrozenCoreContractOutput>
+    <IcsNativeAotFrozenCoreExportSymbolsOutput Condition="'$(IcsNativeAotFrozenCoreExportSymbolsOutput)' == ''">$(IcsFrozenCoreOutputDir)\build\$(Configuration)\nativeaot_inputs\FrozenCore.exports.symbols</IcsNativeAotFrozenCoreExportSymbolsOutput>
+    <IcsNativeAotFrozenCoreLinkerRootsOutput Condition="'$(IcsNativeAotFrozenCoreLinkerRootsOutput)' == ''">$(IcsFrozenCoreOutputDir)\build\$(Configuration)\nativeaot_inputs\FrozenCore.linker-roots.rsp</IcsNativeAotFrozenCoreLinkerRootsOutput>
+    <IcsFrozenCoreUserAssemblies Condition="'$(IcsFrozenCoreUserAssemblies)' == ''">$(AssemblyName)</IcsFrozenCoreUserAssemblies>
+    <IcsEmitFrozenCoreRequirements Condition="'$(IcsEmitFrozenCoreRequirements)' == ''">false</IcsEmitFrozenCoreRequirements>
+    <IcsVerifyFrozenCoreAssets Condition="'$(IcsVerifyFrozenCoreAssets)' == ''">true</IcsVerifyFrozenCoreAssets>
+    <IcsEnableNoRelCodeRelocs Condition="'$(IcsEnableNoRelCodeRelocs)' == ''">true</IcsEnableNoRelCodeRelocs>
+    <CppCompilerAndLinker Condition="'$(CppCompilerAndLinker)' == '' and '$(IcsEnableNuttxAot)' == 'true'">arm-none-eabi-gcc.exe</CppCompilerAndLinker>
+    <CppLinker Condition="'$(CppLinker)' == '' and '$(CppCompilerAndLinker)' != ''">$(CppCompilerAndLinker)</CppLinker>
+    <ObjCopyName Condition="'$(ObjCopyName)' == '' and '$(IcsEnableNuttxAot)' == 'true'">arm-none-eabi-objcopy.exe</ObjCopyName>
+    <_CommandProbe Condition="'$(OS)' == 'Windows_NT' and '$(_IcsGccBin)' != ''">cmd /c &quot;set PATH=$(_IcsGccBin);%PATH%&amp;&amp; where /Q&quot;</_CommandProbe>
+    <!-- Compatibility hint only: Native.targets 10.0.8 does not consume this.
+         IcsLinkWithSdkTemplate declares the completed output and replaces its
+         default NativeLibrary inputs so LinkNative skips incrementally. -->
+    <_SkipNativeLink Condition="'$(IcsEnableNuttxAot)' == 'true'">true</_SkipNativeLink>
+
+    <!-- ICS links through CMake; bypass the default linker probe on Windows. -->
+    <IcsBypassLinkerProbe Condition="'$(IcsBypassLinkerProbe)' == '' and '$(IcsEnableNuttxAot)' == 'true'">true</IcsBypassLinkerProbe>
+    <CppCompilerAndLinker Condition="'$(OS)' == 'Windows_NT' and '$(IcsBypassLinkerProbe)' == 'true'">cmd</CppCompilerAndLinker>
+    <CppLinker Condition="'$(OS)' == 'Windows_NT' and '$(IcsBypassLinkerProbe)' == 'true'">cmd</CppLinker>
+    <ObjCopyName Condition="'$(OS)' == 'Windows_NT' and '$(IcsBypassLinkerProbe)' == 'true'">cmd</ObjCopyName>
+
+    <!-- Native Linux toolchain binary names (no .exe suffix); Windows keeps the
+       `.exe`-suffixed defaults set elsewhere. CppLinker/ObjCopyName on Linux
+       are not invoked after IcsLinkWithSdkTemplate declares its completed output,
+       but keep them consistent for any code path that reads them. -->
+    <CppCompilerAndLinker Condition="'$(OS)' != 'Windows_NT' and '$(CppCompilerAndLinker)' == 'arm-none-eabi-gcc.exe'">arm-none-eabi-gcc</CppCompilerAndLinker>
+    <CppLinker Condition="'$(OS)' != 'Windows_NT' and '$(CppLinker)' == 'arm-none-eabi-gcc.exe'">arm-none-eabi-gcc</CppLinker>
+    <ObjCopyName Condition="'$(OS)' != 'Windows_NT' and '$(ObjCopyName)' == 'arm-none-eabi-objcopy.exe'">arm-none-eabi-objcopy</ObjCopyName>
+
+    <_IcsExeSuffix Condition="'$(OS)' == 'Windows_NT'">.exe</_IcsExeSuffix>
+    <_IcsExeSuffix Condition="'$(OS)' != '' and '$(OS)' != 'Windows_NT'"></_IcsExeSuffix>
+  </PropertyGroup>
+
+  <Target Name="IcsValidateNativeAotConfigurations"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(OS)' == 'Windows_NT'">
+    <Error Condition="'$(IcsNativeAotManagedConfiguration)' == ''"
+           Text="ICS NativeAOT requires Configuration=Debug or Release, but received '$(Configuration)'." />
+    <Error Condition="'$(_IcsNativeAotReferenceConfigurationCanonical)' == ''"
+           Text="Invalid IcsNativeAotReferenceConfiguration '$(IcsNativeAotReferenceConfiguration)'. Expected Debug or Release." />
+    <Error Condition="!Exists('$(_IcsIlcBasePath)\lib') or !Exists('$(_IcsIlcBasePath)\native')"
+           Text="ICS NativeAOT $(_IcsNativeAotReferenceConfigurationCanonical) reference universe is incomplete: $(_IcsIlcBasePath). Expected bundled toolchain at '$(IcsToolchainDir)'." />
+  </Target>
+
+  <Target Name="IcsValidateBoardRuntime"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IcsNativeAotSkipFinalLink)' != 'true'">
+    <ItemGroup Condition="Exists('$(NuttxNativeAotSdkRoot)\runtimes')">
+      <_NuttxAvailableBoardManifest Include="$(NuttxNativeAotSdkRoot)\runtimes\**\runtime-board.json" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_NuttxAvailableBoards>@(_NuttxAvailableBoardManifest->'%(RecursiveDir)', ', ')</_NuttxAvailableBoards>
+      <_NuttxAvailableBoards>$([System.String]::Copy('$(_NuttxAvailableBoards)').Replace('\', '').Replace('/', ''))</_NuttxAvailableBoards>
+      <_NuttxAvailableBoards Condition="'$(_NuttxAvailableBoards)' == ''">(none found under $(NuttxNativeAotSdkRoot)\runtimes)</_NuttxAvailableBoards>
+    </PropertyGroup>
+    <Error Condition="'$(IcsBoardSupportPackage)' == ''"
+           Text="NuttxBoard (or IcsBoard / IcsBoardSupportPackage) is required. Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxAvailableBoards). Example: &lt;NuttxBoard&gt;stm32h723&lt;/NuttxBoard&gt;" />
+    <Error Condition="!Exists('$(IcsBoardSupportPackage)')"
+           Text="Board runtime directory not found: '$(IcsBoardSupportPackage)' (NuttxBoard='$(NuttxBoard)'). Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxAvailableBoards)." />
+    <Error Condition="'$(IcsArmToolchainBin)' == ''"
+           Text="IcsArmToolchainBin is not configured. NuttX NativeAOT requires an explicit TLS-enabled ARM GCC toolchain (system PATH fallback is disabled). Configure it in NuttX SDK Manager (Project &amp; Environment -&gt; Doctor -&gt; ARM GCC), run 'nuttx-sdk config set-arm-gcc &lt;dir&gt;', or pass -p:IcsArmToolchainBin=&lt;dir&gt;." />
+    <Error Condition="'$(IcsArmToolchainBin)' != '' and '$(_IcsGccBin)' == ''"
+           Text="Configured IcsArmToolchainBin '$(IcsArmToolchainBin)' does not contain '$(_IcsArmGccExeName)' (checked root and bin/). Please configure your custom TLS-enabled ARM GCC path in NuttX SDK Manager or via 'nuttx-sdk config set-arm-gcc &lt;dir&gt;'." />
+  </Target>
+
+  <ItemGroup Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IlcSdkPath)' != '' and '@(PrivateSdkAssemblies)' == ''">
+    <PrivateSdkAssemblies Include="$(IlcSdkPath)\*.dll" />
+  </ItemGroup>
+
+  <!-- Resolve one explicit local FrozenCore build. Managed assemblies remain the
+       freshly built CSC outputs; ILC compares their MVID/SHA-256 with this
+       build's Contract and reports stale FrozenCore sources. -->
+  <Target Name="IcsResolveFrozenCoreSuite"
+          BeforeTargets="PrepareForBuild;WriteIlcRspFileForCompilation"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IcsNativeAotImageKind)' == 'UserApp'">
+    <Error Condition="'$(IcsFrozenCorePackage)' != ''"
+           Text="IcsFrozenCorePackage is no longer a compiler input. Select a local FrozenCore build with separate IcsFrozenCoreConfiguration and IcsFrozenCoreExecutionMode properties." />
+    <Error Condition="'$(IcsFrozenCoreSuite)' != ''"
+           Text="IcsFrozenCoreSuite is not supported. Set IcsFrozenCoreConfiguration=Debug/Release and IcsFrozenCoreExecutionMode=RAM/XIP separately." />
+    <Error Condition="'$(IcsFrozenCoreConfiguration)' == '' or '$(IcsFrozenCoreExecutionMode)' == ''"
+           Text="UserApp requires IcsFrozenCoreConfiguration=Debug/Release and IcsFrozenCoreExecutionMode=RAM/XIP." />
+    <Error Condition="'$(IcsNativeAotFrozenCoreConfiguration)' == ''"
+           Text="Invalid IcsFrozenCoreConfiguration '$(IcsFrozenCoreConfiguration)'. Expected Debug or Release." />
+    <Error Condition="'$(_IcsNativeAotFrozenCoreExecutionMode)' != 'RAM' and '$(_IcsNativeAotFrozenCoreExecutionMode)' != 'XIP'"
+           Text="Invalid IcsFrozenCoreExecutionMode '$(IcsFrozenCoreExecutionMode)'. Expected RAM or XIP." />
+    <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and ('$(IcsNativeAotFrozenCoreElf)' == '' or !Exists('$(IcsNativeAotFrozenCoreElf)'))"
+           Text="FrozenCore $(IcsNativeAotFrozenCoreConfiguration)/$(_IcsNativeAotFrozenCoreExecutionMode) ELF not found: $(IcsNativeAotFrozenCoreElf). Build that FrozenCore configuration and execution mode first." />
+    <Error Condition="'$(IcsNativeAotFrozenCoreContract)' == '' or !Exists('$(IcsNativeAotFrozenCoreContract)')"
+           Text="FrozenCore $(IcsNativeAotFrozenCoreConfiguration)/$(_IcsNativeAotFrozenCoreExecutionMode) Contract not found: $(IcsNativeAotFrozenCoreContract). Build that FrozenCore configuration and execution mode first." />
+    <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and ('$(IcsNativeAotFrozenCoreExports)' == '' or !Exists('$(IcsNativeAotFrozenCoreExports)'))"
+           Text="FrozenCore $(IcsNativeAotFrozenCoreConfiguration)/$(_IcsNativeAotFrozenCoreExecutionMode) exports LD not found: $(IcsNativeAotFrozenCoreExports). Rebuild that FrozenCore configuration and execution mode first." />
+    <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and ('$(IcsNativeAotFrozenCoreExportSymbols)' == '' or !Exists('$(IcsNativeAotFrozenCoreExportSymbols)'))"
+           Text="FrozenCore $(IcsNativeAotFrozenCoreConfiguration)/$(_IcsNativeAotFrozenCoreExecutionMode) ILC export list not found: $(IcsNativeAotFrozenCoreExportSymbols). Rebuild that FrozenCore configuration and execution mode first." />
+    <Message Text="UserApp uses local FrozenCore $(IcsNativeAotFrozenCoreConfiguration)/$(_IcsNativeAotFrozenCoreExecutionMode): $(IcsFrozenCoreOutputDir)\build\$(IcsNativeAotFrozenCoreConfiguration)" Importance="high" />
+  </Target>
+
+  <!-- Every managed reference that participates in NativeAOT compilation is
+       built from the same reference universe as CoreLib and the framework.
+       The UserApp project itself keeps its own Configuration. -->
+  <Target Name="IcsApplyNativeAotReferenceConfigurationToProjectReferences"
+          AfterTargets="AssignProjectConfiguration"
+          BeforeTargets="_SplitProjectReferencesByFileExistence"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(_IcsNativeAotReferenceConfigurationCanonical)' != ''">
+    <ItemGroup>
+      <ProjectReferenceWithConfiguration Update="@(ProjectReferenceWithConfiguration)">
+        <SetConfiguration>Configuration=$(_IcsNativeAotReferenceConfigurationCanonical)</SetConfiguration>
+      </ProjectReferenceWithConfiguration>
+      <_ProjectReferenceWithConfiguration Update="@(_ProjectReferenceWithConfiguration)">
+        <SetConfiguration>Configuration=$(_IcsNativeAotReferenceConfigurationCanonical)</SetConfiguration>
+      </_ProjectReferenceWithConfiguration>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="IcsLinkWithSdkTemplate"
+        BeforeTargets="LinkNative"
+        DependsOnTargets="IlcCompile"
+    Condition="'$(IcsEnableNuttxAot)' == 'true'">
+      <Message Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'"
+               Text="NuttxNativeAotSdkRoot detected -> prepare nativeaot link and run CMake."
+               Importance="high" />
+      <Message Condition="'$(IcsNativeAotSkipFinalLink)' == 'true'"
+               Text="ICS NativeAOT compiler-only mode -> stage ILC artifacts and skip the board-specific native link."
+               Importance="high" />
+
+    <PropertyGroup>
+    <_IcsSdkObjectPath>$([System.IO.Path]::GetFullPath('$(NativeObject)'))</_IcsSdkObjectPath>
+    <_IcsNativeAotUserDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IcsNativeAotProjectDirName)'))</_IcsNativeAotUserDir>
+    <_IcsBuildConfiguration>$(Configuration)</_IcsBuildConfiguration>
+    <_IcsNativeAotUserBuildDir>$(_IcsNativeAotUserDir)\build\$(_IcsBuildConfiguration)</_IcsNativeAotUserBuildDir>
+    <_IcsNativeAotUserInputsDir>$(_IcsNativeAotUserBuildDir)\nativeaot_inputs</_IcsNativeAotUserInputsDir>
+
+    <_IcsBoardSupportPackage Condition="'$(IcsBoardSupportPackage)' != ''">$([System.IO.Path]::GetFullPath('$(IcsBoardSupportPackage)'))</_IcsBoardSupportPackage>
+    <_IcsBoardSdkDir Condition="'$(_IcsBoardSupportPackage)' != ''">$(_IcsBoardSupportPackage)</_IcsBoardSdkDir>
+    <_IcsBoardSdkDirForCmake Condition="'$(_IcsBoardSdkDir)' != ''">$([System.String]::Copy('$(_IcsBoardSdkDir)').Replace('\','/'))</_IcsBoardSdkDirForCmake>
+    <_IcsUserProjectDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)'))</_IcsUserProjectDir>
+    <_IcsUserProjectDirForCmake>$([System.String]::Copy('$(_IcsUserProjectDir)').Replace('\','/'))</_IcsUserProjectDirForCmake>
+    <_IcsNativeAotUserCmakeTemplate>$([System.IO.Path]::GetFullPath('$(NuttxNativeAotSdkRoot)\build\nativeaot\templates\CMakeLists.txt'))</_IcsNativeAotUserCmakeTemplate>
+    <_IcsGccBinForCmake Condition="'$(_IcsGccBin)' != ''">$([System.String]::Copy('$(_IcsGccBin)').Replace('\','/'))</_IcsGccBinForCmake>
+    <_IcsGccBinCmakeArg Condition="'$(_IcsGccBinForCmake)' != ''">-DICS_NATIVEAOT_USER_TOOLCHAIN_DIR=&quot;$(_IcsGccBinForCmake)&quot;</_IcsGccBinCmakeArg>
+
+    <_IcsUserCmakeLists>$(_IcsNativeAotUserDir)\CMakeLists.txt</_IcsUserCmakeLists>
+
+    <_IcsSdkObjectCopyPath>$(_IcsNativeAotUserInputsDir)\$(MSBuildProjectName).o</_IcsSdkObjectCopyPath>
+    <_IcsNativeAotUserObjects>$(_IcsSdkObjectCopyPath)</_IcsNativeAotUserObjects>
+    <_IcsNativeAotUserObjectsForCmake>$([System.String]::Copy('$(_IcsNativeAotUserObjects)').Replace('\','/'))</_IcsNativeAotUserObjectsForCmake>
+      <_IcsManagedDebugIndexJson Condition="'$(OS)' == 'Windows_NT' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'UserApp')">$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)managed_debug_index.ilc.json'))</_IcsManagedDebugIndexJson>
+      <!-- IntermediateOutputPath is shared by the two publishes. Preserve the
+           index beside each image's copied object so each link consumes the
+           index emitted by its own ILC compilation. -->
+      <_IcsManagedDebugIndexCopyPath Condition="'$(OS)' == 'Windows_NT' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'UserApp')">$(_IcsNativeAotUserInputsDir)\managed_debug_index.ilc.json</_IcsManagedDebugIndexCopyPath>
+      <_IcsManagedDebugIndexJsonForCmake Condition="'$(OS)' == 'Windows_NT' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'UserApp')">$([System.String]::Copy('$(_IcsManagedDebugIndexCopyPath)').Replace('\','/'))</_IcsManagedDebugIndexJsonForCmake>
+    <_IcsFrozenCoreElf Condition="'$(IcsNativeAotFrozenCoreElf)' != ''">$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreElf)'))</_IcsFrozenCoreElf>
+    <_IcsFrozenCoreElfForCmake Condition="'$(_IcsFrozenCoreElf)' != ''">$([System.String]::Copy('$(_IcsFrozenCoreElf)').Replace('\','/'))</_IcsFrozenCoreElfForCmake>
+    <_IcsFrozenCoreExports Condition="'$(IcsNativeAotFrozenCoreExports)' != ''">$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreExports)'))</_IcsFrozenCoreExports>
+    <_IcsFrozenCoreExportsForCmake Condition="'$(_IcsFrozenCoreExports)' != ''">$([System.String]::Copy('$(_IcsFrozenCoreExports)').Replace('\','/'))</_IcsFrozenCoreExportsForCmake>
+    <_IcsFrozenCoreContractOutput Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore'">$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreContractOutput)'))</_IcsFrozenCoreContractOutput>
+    <_IcsFrozenCoreExportSymbols Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore'">$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreExportSymbolsOutput)'))</_IcsFrozenCoreExportSymbols>
+    <_IcsFrozenCoreExportSymbols Condition="'$(IcsNativeAotImageKind)' == 'UserApp'">$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreExportSymbols)'))</_IcsFrozenCoreExportSymbols>
+    <_IcsFrozenCoreExportSymbolsForCmake Condition="'$(_IcsFrozenCoreExportSymbols)' != ''">$([System.String]::Copy('$(_IcsFrozenCoreExportSymbols)').Replace('\','/'))</_IcsFrozenCoreExportSymbolsForCmake>
+    <_IcsLinkerRoots Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore'">$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreLinkerRootsOutput)'))</_IcsLinkerRoots>
+    <_IcsLinkerRoots Condition="'$(IcsNativeAotImageKind)' == 'UserApp'">$(_IcsNativeAotUserInputsDir)\UserApp.linker-roots.rsp</_IcsLinkerRoots>
+    <_IcsLinkerRootsSource Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp'">$([System.IO.Path]::GetFullPath('$(_IcsLinkerRootsIlcOutput)'))</_IcsLinkerRootsSource>
+    <_IcsLinkerRootsForCmake Condition="'$(_IcsLinkerRoots)' != ''">$([System.String]::Copy('$(_IcsLinkerRoots)').Replace('\','/'))</_IcsLinkerRootsForCmake>
+    <!-- Normalize SDK path: strip trailing backslash to avoid cmake argument escaping issues -->
+    <_IcsCSharpSdkNormalized>$([System.String]::Copy('$(NuttxNativeAotSdkRoot)').TrimEnd('\').TrimEnd('/'))</_IcsCSharpSdkNormalized>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(_targetOS)' != 'win'">
+      <NativeBinary>$(NativeObject)</NativeBinary>
+    </PropertyGroup>
+
+    <ItemGroup Condition="Exists('$(NuttxNativeAotSdkRoot)\runtimes')">
+      <_NuttxLinkAvailableBoardManifest Include="$(NuttxNativeAotSdkRoot)\runtimes\**\runtime-board.json" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_NuttxLinkAvailableBoards>@(_NuttxLinkAvailableBoardManifest->'%(RecursiveDir)', ', ')</_NuttxLinkAvailableBoards>
+      <_NuttxLinkAvailableBoards>$([System.String]::Copy('$(_NuttxLinkAvailableBoards)').Replace('\', '').Replace('/', ''))</_NuttxLinkAvailableBoards>
+      <_NuttxLinkAvailableBoards Condition="'$(_NuttxLinkAvailableBoards)' == ''">(none found under $(NuttxNativeAotSdkRoot)\runtimes)</_NuttxLinkAvailableBoards>
+    </PropertyGroup>
+
+      <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and '$(IcsBoardSupportPackage)' == ''"
+        Text="NuttxBoard (or IcsBoard / IcsBoardSupportPackage) is required. Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxLinkAvailableBoards). Example: &lt;NuttxBoard&gt;stm32h723&lt;/NuttxBoard&gt;" />
+      <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and '$(IcsBoardSupportPackage)' != '' and !Exists('$(_IcsBoardSupportPackage)')"
+        Text="Board runtime directory not found: '$(_IcsBoardSupportPackage)' (NuttxBoard='$(NuttxBoard)'). Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxLinkAvailableBoards)." />
+      <Error Condition="'$(IcsNativeAotImageKind)' != 'Monolithic' and '$(IcsNativeAotImageKind)' != 'Full' and '$(IcsNativeAotImageKind)' != 'FrozenCore' and '$(IcsNativeAotImageKind)' != 'UserApp'"
+        Text="Invalid IcsNativeAotImageKind '$(IcsNativeAotImageKind)'. Expected Monolithic, Full, FrozenCore, or UserApp." />
+      <Error Condition="('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp') and '$(_IcsNativeAotExecutionMode)' != 'RAM' and '$(_IcsNativeAotExecutionMode)' != 'XIP'"
+        Text="Invalid IcsNativeAotExecutionMode '$(IcsNativeAotExecutionMode)'. Expected RAM or XIP." />
+      <Error Condition="'$(IcsNativeAotImageKind)' == 'UserApp' and '$(_IcsNativeAotFrozenCoreExecutionMode)' != 'RAM' and '$(_IcsNativeAotFrozenCoreExecutionMode)' != 'XIP'"
+        Text="Invalid IcsNativeAotFrozenCoreExecutionMode '$(IcsNativeAotFrozenCoreExecutionMode)'. Expected RAM or XIP." />
+      <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and '$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsNativeAotFrozenCoreElf)' == ''"
+        Text="UserApp mode requires a matching FrozenCore ELF. Build FrozenCore first or set IcsNativeAotFrozenCoreElf explicitly." />
+      <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and '$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsNativeAotFrozenCoreElf)' != '' and !Exists('$(_IcsFrozenCoreElf)')"
+        Text="Matching FrozenCore ELF not found: $(_IcsFrozenCoreElf). Build FrozenCore first or set IcsNativeAotFrozenCoreElf explicitly." />
+      <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and !Exists('$(_IcsNativeAotUserCmakeTemplate)')"
+        Text="ICS SDK is invalid: NativeAOT user CMake template not found: $(_IcsNativeAotUserCmakeTemplate)" />
+
+      <MakeDir Directories="$(_IcsNativeAotUserDir);$(_IcsNativeAotUserBuildDir);$(_IcsNativeAotUserInputsDir)" />
+
+      <Copy Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'"
+        SourceFiles="$(_IcsNativeAotUserCmakeTemplate)"
+        DestinationFiles="$(_IcsUserCmakeLists)"
+        SkipUnchangedFiles="true" />
+
+      <Copy SourceFiles="$(_IcsSdkObjectPath)"
+        DestinationFiles="$(_IcsSdkObjectCopyPath)"
+        SkipUnchangedFiles="true" />
+
+      <Copy Condition="'$(OS)' == 'Windows_NT' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'UserApp')"
+        SourceFiles="$(_IcsManagedDebugIndexJson)"
+        DestinationFiles="$(_IcsManagedDebugIndexCopyPath)"
+        SkipUnchangedFiles="true" />
+
+      <Error Condition="('$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp') and !Exists('$(_IcsLinkerRootsSource)')"
+        Text="ILC did not produce $(IcsNativeAotImageKind) linker roots: $(_IcsLinkerRootsSource)" />
+      <Copy Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp'"
+        SourceFiles="$(_IcsLinkerRootsSource)"
+        DestinationFiles="$(_IcsLinkerRoots)"
+        SkipUnchangedFiles="true" />
+
+      <Exec Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'"
+        Command="cmake -S &quot;$(_IcsNativeAotUserDir)&quot; -B &quot;$(_IcsNativeAotUserBuildDir)&quot; -G &quot;$(IcsNativeAotUserCmakeGenerator)&quot; -DCMAKE_BUILD_TYPE=&quot;$(_IcsBuildConfiguration)&quot; -DICS_NATIVEAOT_USER_SDK=&quot;$(_IcsCSharpSdkNormalized)&quot; $(_IcsGccBinCmakeArg) -DICS_NATIVEAOT_USER_PROJECT_DIR=&quot;$(_IcsUserProjectDirForCmake)&quot; -DICS_BOARD_SUPPORT_PACKAGE=&quot;$(_IcsBoardSdkDirForCmake)&quot; -DICS_NATIVEAOT_USER_OBJECTS=&quot;$(_IcsNativeAotUserObjectsForCmake)&quot; -DICS_NATIVEAOT_USER_MANAGED_DEBUG_INDEX_JSON=&quot;$(_IcsManagedDebugIndexJsonForCmake)&quot; -DICS_NATIVEAOT_IMAGE_KIND=&quot;$(IcsNativeAotImageKind)&quot; -DICS_NATIVEAOT_EXECUTION_MODE=&quot;$(_IcsNativeAotExecutionMode)&quot; -DICS_NATIVEAOT_BINMAKE_PACKAGE=&quot;$(IcsNativeAotEnableBinMake)&quot; -DICS_NATIVEAOT_USER_TARGET_NAME=&quot;$(IcsNativeAotTargetName)&quot; -DICS_NATIVEAOT_FROZENCORE_ELF=&quot;$(_IcsFrozenCoreElfForCmake)&quot; -DICS_NATIVEAOT_FROZENCORE_CONTRACT=&quot;$(_IcsFrozenCoreContractOutput)&quot; -DICS_NATIVEAOT_FROZENCORE_EXPORT_SYMBOLS=&quot;$(_IcsFrozenCoreExportSymbolsForCmake)&quot; -DICS_NATIVEAOT_FROZENCORE_EXPORTS_LD=&quot;$(_IcsFrozenCoreExportsForCmake)&quot; -DICS_NATIVEAOT_LINKER_ROOTS=&quot;$(_IcsLinkerRootsForCmake)&quot;"
+        WorkingDirectory="$(_IcsNativeAotUserDir)"
+        IgnoreExitCode="false"
+        ConsoleToMSBuild="true"
+        StandardOutputImportance="High"
+        StandardErrorImportance="High" />
+
+      <Exec Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'"
+        Command="cmake --build &quot;$(_IcsNativeAotUserBuildDir)&quot; --config &quot;$(_IcsBuildConfiguration)&quot;"
+        WorkingDirectory="$(_IcsNativeAotUserDir)"
+        IgnoreExitCode="false"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="High"
+          StandardErrorImportance="High" />
+
+    <PropertyGroup>
+      <NativeBinary Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'">$(_IcsNativeAotUserBuildDir)\$(IcsNativeAotTargetName)</NativeBinary>
+      <NativeBinary Condition="'$(IcsNativeAotSkipFinalLink)' == 'true'">$(NativeObject)</NativeBinary>
+    </PropertyGroup>
+    <ItemGroup>
+      <NativeLibrary Remove="@(NativeLibrary)" />
+    </ItemGroup>
+
+  </Target>
+
+  <Target Name="_IcsValidateFirmwarePackageTool">
+    <Error Condition="!Exists('$(_IcsFirmwarePackageTool)')"
+           Text="ICS SDK is invalid: firmware package tool not found: $(_IcsFirmwarePackageTool)" />
+  </Target>
+
+  <!-- A successful native publish records exactly which native artifacts and
+       project-managed assemblies belong to that build. Packaging later verifies
+       these hashes and never invokes Publish or recompiles managed code. -->
+  <Target Name="IcsRecordFirmwareBuild"
+          AfterTargets="Publish"
+          DependsOnTargets="_IcsValidateFirmwarePackageTool"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IcsNativeAotSkipFinalLink)' != 'true' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp')">
+    <PropertyGroup>
+      <_IcsFirmwareRecordBuildDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IcsNativeAotProjectDirName)\build\$(Configuration)'))</_IcsFirmwareRecordBuildDir>
+      <_IcsFirmwareRecordInputDir>$(_IcsFirmwareRecordBuildDir)\nativeaot_inputs</_IcsFirmwareRecordInputDir>
+      <_IcsFirmwareBuildRecord>$(_IcsFirmwareRecordInputDir)\firmware-build.json</_IcsFirmwareBuildRecord>
+      <_IcsFirmwareArtifactList>$(_IcsFirmwareRecordInputDir)\firmware-build.artifacts.rsp</_IcsFirmwareArtifactList>
+      <_IcsFirmwareManagedList>$(_IcsFirmwareRecordInputDir)\firmware-build.managed.rsp</_IcsFirmwareManagedList>
+      <_IcsFirmwareImageBaseName>$([System.IO.Path]::GetFileNameWithoutExtension('$(IcsNativeAotTargetName)'))</_IcsFirmwareImageBaseName>
+      <_IcsFirmwareManagedScope Condition="'$(IcsNativeAotImageKind)' == 'Full'">all</_IcsFirmwareManagedScope>
+      <_IcsFirmwareManagedScope Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore'">frozen</_IcsFirmwareManagedScope>
+      <_IcsFirmwareManagedScope Condition="'$(IcsNativeAotImageKind)' == 'UserApp'">user</_IcsFirmwareManagedScope>
+      <_IcsFirmwareRecordContractArg Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore'">--contract &quot;$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreContractOutput)'))&quot;</_IcsFirmwareRecordContractArg>
+      <_IcsFirmwareRecordFrozenBuildArg Condition="'$(IcsNativeAotImageKind)' == 'UserApp'">--frozen-core-build-record &quot;$([System.IO.Path]::GetFullPath('$(IcsFrozenCoreOutputDir)\build\$(IcsNativeAotFrozenCoreConfiguration)\nativeaot_inputs\firmware-build.json'))&quot;</_IcsFirmwareRecordFrozenBuildArg>
+    </PropertyGroup>
+    <ItemGroup>
+      <_IcsFirmwareRecordArtifact Include="$(_IcsFirmwareRecordBuildDir)\$(_IcsFirmwareImageBaseName).elf;$(_IcsFirmwareRecordBuildDir)\$(_IcsFirmwareImageBaseName).bin;$(_IcsFirmwareRecordBuildDir)\$(_IcsFirmwareImageBaseName).payload.s19" />
+      <_IcsFirmwareRecordArtifact Include="$(_IcsFirmwareRecordBuildDir)\$(_IcsFirmwareImageBaseName).pack.bin;$(_IcsFirmwareRecordBuildDir)\$(_IcsFirmwareImageBaseName).pack.s19"
+                                  Condition="'$(IcsNativeAotEnableBinMake)' == 'true'" />
+      <_IcsFirmwareRecordArtifact Include="$(IcsBootManifestOutput)"
+                                  Condition="'$(IcsGenerateBootManifest)' == 'true' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'UserApp') and Exists('$(IcsBootManifestOutput)')" />
+      <_IcsFirmwareManagedPrimary Include="@(IlcCompileInput)"
+                                  Condition="'%(IlcCompileInput.Extension)' == '.dll'" />
+      <!-- IlcCompileInput is the authoritative primary assembly: it is the exact
+           path passed to ILC. Fall back to publish/bin only for build shapes that
+           do not expose that item; listing both makes a protected TargetPath and
+           its clean obj input look like two ambiguous assemblies. -->
+      <_IcsFirmwareManagedPrimary Include="$(PublishDir)$(AssemblyName).dll"
+                                  Condition="'@(IlcCompileInput)' == '' and Exists('$(PublishDir)$(AssemblyName).dll')" />
+      <_IcsFirmwareManagedPrimary Include="$(TargetPath)"
+                                  Condition="'@(IlcCompileInput)' == '' and !Exists('$(PublishDir)$(AssemblyName).dll') and Exists('$(TargetPath)')" />
+      <_IcsFirmwareManagedPrimary Include="@(_ResolvedProjectReferencePaths)"
+                                  Condition="'%(Extension)' == '.dll'" />
+      <_IcsFirmwareManagedTransitive Include="@(ReferenceCopyLocalPaths)"
+                                     Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference'" />
+      <!-- Direct build inputs own their assembly names. A stale or differently
+           configured transitive copy must not make the build record ambiguous. -->
+      <_IcsFirmwareManagedTransitive Remove="@(_IcsFirmwareManagedPrimary)"
+                                     MatchOnMetadata="Filename"
+                                     MatchOnMetadataOptions="CaseInsensitive" />
+      <_IcsFirmwareManagedAssembly Include="@(_IcsFirmwareManagedPrimary);@(_IcsFirmwareManagedTransitive)" />
+    </ItemGroup>
+    <MakeDir Directories="$(_IcsFirmwareRecordInputDir)" />
+    <WriteLinesToFile File="$(_IcsFirmwareArtifactList)" Lines="@(_IcsFirmwareRecordArtifact->'%(FullPath)')" Overwrite="true" />
+    <WriteLinesToFile File="$(_IcsFirmwareManagedList)" Lines="@(_IcsFirmwareManagedAssembly->'%(FullPath)')" Overwrite="true" />
+    <Exec Command="&quot;$(IcsFirmwarePackagePython)&quot; &quot;$(_IcsFirmwarePackageTool)&quot; record --output &quot;$(_IcsFirmwareBuildRecord)&quot; --kind &quot;$(IcsNativeAotImageKind)&quot; --runtime-identifier &quot;$(RuntimeIdentifier)&quot; --platform &quot;$(Platform)&quot; --target-framework &quot;$(TargetFramework)&quot; --configuration &quot;$(Configuration)&quot; --execution-mode &quot;$(_IcsNativeAotExecutionMode)&quot; --frozen-core-configuration &quot;$(IcsNativeAotFrozenCoreConfiguration)&quot; --frozen-core-execution-mode &quot;$(IcsNativeAotFrozenCoreExecutionMode)&quot; $(_IcsFirmwareRecordContractArg) $(_IcsFirmwareRecordFrozenBuildArg) --artifact-list &quot;$(_IcsFirmwareArtifactList)&quot; --managed-list &quot;$(_IcsFirmwareManagedList)&quot; --managed-scope &quot;$(_IcsFirmwareManagedScope)&quot; --user-assemblies &quot;$(IcsFrozenCoreUserAssemblies)&quot;" />
+    <Message Text="Firmware build record: $(_IcsFirmwareBuildRecord)" Importance="high" />
+  </Target>
+
+  <!-- Package an existing build. This target intentionally has no dependency on
+       Build or Publish; all selections are explicit and checked against records. -->
+  <Target Name="IcsCreateFirmwarePackage"
+          DependsOnTargets="_IcsValidateFirmwarePackageTool">
+    <PropertyGroup>
+      <_IcsFirmwarePackageKind>$([System.String]::Copy('$(IcsFirmwarePackageKind)').ToUpperInvariant())</_IcsFirmwarePackageKind>
+      <_IcsFirmwarePackageKindCanonical Condition="'$(_IcsFirmwarePackageKind)' == 'FULL'">Full</_IcsFirmwarePackageKindCanonical>
+      <_IcsFirmwarePackageKindCanonical Condition="'$(_IcsFirmwarePackageKind)' == 'FROZENCORE'">FrozenCore</_IcsFirmwarePackageKindCanonical>
+      <_IcsFirmwarePackageKindCanonical Condition="'$(_IcsFirmwarePackageKind)' == 'USERAPP'">UserApp</_IcsFirmwarePackageKindCanonical>
+      <_IcsFirmwarePackageKindCanonical Condition="'$(_IcsFirmwarePackageKind)' == 'COMBINED'">Combined</_IcsFirmwarePackageKindCanonical>
+      <_IcsFullConfigurationUpper>$([System.String]::Copy('$(IcsFullConfiguration)').ToUpperInvariant())</_IcsFullConfigurationUpper>
+      <_IcsUserAppConfigurationUpper>$([System.String]::Copy('$(IcsUserAppConfiguration)').ToUpperInvariant())</_IcsUserAppConfigurationUpper>
+      <_IcsFrozenCoreConfigurationUpper>$([System.String]::Copy('$(IcsFrozenCoreConfiguration)').ToUpperInvariant())</_IcsFrozenCoreConfigurationUpper>
+      <_IcsFullConfigurationCanonical Condition="'$(_IcsFullConfigurationUpper)' == 'DEBUG'">Debug</_IcsFullConfigurationCanonical>
+      <_IcsFullConfigurationCanonical Condition="'$(_IcsFullConfigurationUpper)' == 'RELEASE'">Release</_IcsFullConfigurationCanonical>
+      <_IcsUserAppConfigurationCanonical Condition="'$(_IcsUserAppConfigurationUpper)' == 'DEBUG'">Debug</_IcsUserAppConfigurationCanonical>
+      <_IcsUserAppConfigurationCanonical Condition="'$(_IcsUserAppConfigurationUpper)' == 'RELEASE'">Release</_IcsUserAppConfigurationCanonical>
+      <_IcsFrozenCoreConfigurationCanonical Condition="'$(_IcsFrozenCoreConfigurationUpper)' == 'DEBUG'">Debug</_IcsFrozenCoreConfigurationCanonical>
+      <_IcsFrozenCoreConfigurationCanonical Condition="'$(_IcsFrozenCoreConfigurationUpper)' == 'RELEASE'">Release</_IcsFrozenCoreConfigurationCanonical>
+      <_IcsFullExecutionMode>$([System.String]::Copy('$(IcsFullExecutionMode)').ToUpperInvariant())</_IcsFullExecutionMode>
+      <_IcsUserAppExecutionMode>$([System.String]::Copy('$(IcsUserAppExecutionMode)').ToUpperInvariant())</_IcsUserAppExecutionMode>
+      <_IcsFrozenCoreExecutionMode>$([System.String]::Copy('$(IcsFrozenCoreExecutionMode)').ToUpperInvariant())</_IcsFrozenCoreExecutionMode>
+      <_IcsFullExecutionModeLower>$([System.String]::Copy('$(_IcsFullExecutionMode)').ToLowerInvariant())</_IcsFullExecutionModeLower>
+      <_IcsUserAppExecutionModeLower>$([System.String]::Copy('$(_IcsUserAppExecutionMode)').ToLowerInvariant())</_IcsUserAppExecutionModeLower>
+      <_IcsFrozenCoreExecutionModeLower>$([System.String]::Copy('$(_IcsFrozenCoreExecutionMode)').ToLowerInvariant())</_IcsFrozenCoreExecutionModeLower>
+      <_IcsFullBuildRecord>$(IcsBuildRoot)\ics.nativeaot.full.$(_IcsFullExecutionModeLower)\build\$(_IcsFullConfigurationCanonical)\nativeaot_inputs\firmware-build.json</_IcsFullBuildRecord>
+      <_IcsUserAppBuildRecord>$(IcsBuildRoot)\ics.nativeaot.userapp.$(_IcsUserAppExecutionModeLower)\build\$(_IcsUserAppConfigurationCanonical)\nativeaot_inputs\firmware-build.json</_IcsUserAppBuildRecord>
+      <_IcsFrozenCoreBuildRecord>$(IcsBuildRoot)\ics.nativeaot.frozencore.$(_IcsFrozenCoreExecutionModeLower)\build\$(_IcsFrozenCoreConfigurationCanonical)\nativeaot_inputs\firmware-build.json</_IcsFrozenCoreBuildRecord>
+      <_IcsFirmwareBuildRecordArgs Condition="'$(_IcsFirmwarePackageKind)' == 'FULL'">--build-record &quot;$(_IcsFullBuildRecord)&quot;</_IcsFirmwareBuildRecordArgs>
+      <_IcsFirmwareBuildRecordArgs Condition="'$(_IcsFirmwarePackageKind)' == 'FROZENCORE'">--build-record &quot;$(_IcsFrozenCoreBuildRecord)&quot;</_IcsFirmwareBuildRecordArgs>
+      <_IcsFirmwareBuildRecordArgs Condition="'$(_IcsFirmwarePackageKind)' == 'USERAPP'">--build-record &quot;$(_IcsUserAppBuildRecord)&quot;</_IcsFirmwareBuildRecordArgs>
+      <_IcsFirmwareBuildRecordArgs Condition="'$(_IcsFirmwarePackageKind)' == 'COMBINED'">--build-record &quot;$(_IcsFrozenCoreBuildRecord)&quot; --build-record &quot;$(_IcsUserAppBuildRecord)&quot;</_IcsFirmwareBuildRecordArgs>
+      <IcsFirmwarePackageVersion Condition="'$(IcsFirmwarePackageVersion)' == '' and '$(Version)' != ''">$(Version)</IcsFirmwarePackageVersion>
+      <IcsFirmwarePackageVersion Condition="'$(IcsFirmwarePackageVersion)' == ''">1.0.0</IcsFirmwarePackageVersion>
+      <IcsFirmwarePackageOutput Condition="'$(IcsFirmwarePackageOutput)' == '' and '$(_IcsFirmwarePackageKind)' == 'FULL'">$(IcsBuildRoot)\artifacts\ICS-Full-$(IcsFirmwarePackageVersion)-$(_IcsFullConfigurationCanonical)-$(_IcsFullExecutionMode).zip</IcsFirmwarePackageOutput>
+      <IcsFirmwarePackageOutput Condition="'$(IcsFirmwarePackageOutput)' == '' and '$(_IcsFirmwarePackageKind)' == 'FROZENCORE'">$(IcsBuildRoot)\artifacts\ICS-FrozenCore-$(IcsFirmwarePackageVersion)-$(_IcsFrozenCoreConfigurationCanonical)-$(_IcsFrozenCoreExecutionMode).zip</IcsFirmwarePackageOutput>
+      <IcsFirmwarePackageOutput Condition="'$(IcsFirmwarePackageOutput)' == '' and '$(_IcsFirmwarePackageKind)' == 'USERAPP'">$(IcsBuildRoot)\artifacts\ICS-UserApp-$(IcsFirmwarePackageVersion)-$(_IcsUserAppConfigurationCanonical)-$(_IcsUserAppExecutionMode)-Requires-FrozenCore-$(_IcsFrozenCoreConfigurationCanonical)-$(_IcsFrozenCoreExecutionMode).zip</IcsFirmwarePackageOutput>
+      <IcsFirmwarePackageOutput Condition="'$(IcsFirmwarePackageOutput)' == '' and '$(_IcsFirmwarePackageKind)' == 'COMBINED'">$(IcsBuildRoot)\artifacts\ICS-Combined-$(IcsFirmwarePackageVersion)-UserApp-$(_IcsUserAppConfigurationCanonical)-$(_IcsUserAppExecutionMode)-FrozenCore-$(_IcsFrozenCoreConfigurationCanonical)-$(_IcsFrozenCoreExecutionMode).zip</IcsFirmwarePackageOutput>
+    </PropertyGroup>
+    <Error Condition="'$(_IcsFirmwarePackageKind)' != 'FULL' and '$(_IcsFirmwarePackageKind)' != 'FROZENCORE' and '$(_IcsFirmwarePackageKind)' != 'USERAPP' and '$(_IcsFirmwarePackageKind)' != 'COMBINED'"
+           Text="Set IcsFirmwarePackageKind to Full, FrozenCore, UserApp, or Combined." />
+    <Error Condition="'$(_IcsFirmwarePackageKind)' == 'FULL' and ('$(_IcsFullConfigurationCanonical)' == '' or ('$(_IcsFullExecutionMode)' != 'RAM' and '$(_IcsFullExecutionMode)' != 'XIP'))"
+           Text="Full package requires IcsFullConfiguration=Debug/Release and IcsFullExecutionMode=RAM/XIP." />
+    <Error Condition="('$(_IcsFirmwarePackageKind)' == 'USERAPP' or '$(_IcsFirmwarePackageKind)' == 'COMBINED') and ('$(_IcsUserAppConfigurationCanonical)' == '' or ('$(_IcsUserAppExecutionMode)' != 'RAM' and '$(_IcsUserAppExecutionMode)' != 'XIP'))"
+           Text="UserApp/Combined package requires IcsUserAppConfiguration=Debug/Release and IcsUserAppExecutionMode=RAM/XIP." />
+    <Error Condition="('$(_IcsFirmwarePackageKind)' == 'FROZENCORE' or '$(_IcsFirmwarePackageKind)' == 'USERAPP' or '$(_IcsFirmwarePackageKind)' == 'COMBINED') and ('$(_IcsFrozenCoreConfigurationCanonical)' == '' or ('$(_IcsFrozenCoreExecutionMode)' != 'RAM' and '$(_IcsFrozenCoreExecutionMode)' != 'XIP'))"
+           Text="FrozenCore/UserApp/Combined package requires IcsFrozenCoreConfiguration=Debug/Release and IcsFrozenCoreExecutionMode=RAM/XIP." />
+    <Exec Command="&quot;$(IcsFirmwarePackagePython)&quot; &quot;$(_IcsFirmwarePackageTool)&quot; create --output &quot;$([System.IO.Path]::GetFullPath('$(IcsFirmwarePackageOutput)'))&quot; --kind &quot;$(_IcsFirmwarePackageKindCanonical)&quot; --version &quot;$(IcsFirmwarePackageVersion)&quot; $(_IcsFirmwareBuildRecordArgs) --full-configuration &quot;$(IcsFullConfiguration)&quot; --full-execution-mode &quot;$(IcsFullExecutionMode)&quot; --user-app-configuration &quot;$(IcsUserAppConfiguration)&quot; --user-app-execution-mode &quot;$(IcsUserAppExecutionMode)&quot; --frozen-core-configuration &quot;$(IcsFrozenCoreConfiguration)&quot; --frozen-core-execution-mode &quot;$(IcsFrozenCoreExecutionMode)&quot;" />
+    <Message Text="Firmware package: $([System.IO.Path]::GetFullPath('$(IcsFirmwarePackageOutput)'))" Importance="high" />
+  </Target>
+
+  <Target Name="IcsVerifyFirmwarePackage" DependsOnTargets="_IcsValidateFirmwarePackageTool">
+    <Error Condition="'$(IcsFirmwarePackageInput)' == ''" Text="Set IcsFirmwarePackageInput to the firmware ZIP path." />
+    <Exec Command="&quot;$(IcsFirmwarePackagePython)&quot; &quot;$(_IcsFirmwarePackageTool)&quot; verify --package &quot;$([System.IO.Path]::GetFullPath('$(IcsFirmwarePackageInput)'))&quot;" />
+  </Target>
+
+  <!-- Create a user-owned deployment configuration without ever overwriting it. -->
+  <Target Name="IcsCreateBootManifestConfig">
+    <PropertyGroup>
+      <_IcsBootManifestTemplate Condition="'$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp'">$(_IcsBootManifestSplitTemplate)</_IcsBootManifestTemplate>
+      <_IcsBootManifestTemplate Condition="'$(_IcsBootManifestTemplate)' == ''">$(_IcsBootManifestFullTemplate)</_IcsBootManifestTemplate>
+      <_IcsBootManifestConfigMissing Condition="!Exists('$(IcsBootManifestConfig)')">true</_IcsBootManifestConfigMissing>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_IcsBootManifestTemplate)')"
+           Text="ICS Boot Manifest template not found: $(_IcsBootManifestTemplate)" />
+    <Message Condition="Exists('$(IcsBootManifestConfig)')"
+             Text="Boot Manifest config already exists; it was not overwritten: $(IcsBootManifestConfig)"
+             Importance="high" />
+    <MakeDir Condition="'$(_IcsBootManifestConfigMissing)' == 'true'"
+             Directories="$([System.IO.Path]::GetDirectoryName('$([System.IO.Path]::GetFullPath('$(IcsBootManifestConfig)'))'))" />
+    <Copy Condition="'$(_IcsBootManifestConfigMissing)' == 'true'"
+          SourceFiles="$(_IcsBootManifestTemplate)"
+          DestinationFiles="$(IcsBootManifestConfig)" />
+    <Message Condition="'$(_IcsBootManifestConfigMissing)' == 'true'"
+             Text="Created Boot Manifest config: $(IcsBootManifestConfig)"
+             Importance="high" />
+  </Target>
+
+  <Target Name="_IcsResolveBootManifestInputs">
+    <PropertyGroup>
+      <_IcsBootManifestCurrentBuildDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(IcsNativeAotProjectDirName)\build\$(Configuration)'))</_IcsBootManifestCurrentBuildDir>
+      <_IcsBootManifestCurrentBaseName>$([System.IO.Path]::GetFileNameWithoutExtension('$(IcsNativeAotTargetName)'))</_IcsBootManifestCurrentBaseName>
+      <_IcsBootManifestCurrentRaw>$(_IcsBootManifestCurrentBuildDir)\$(_IcsBootManifestCurrentBaseName).payload.s19</_IcsBootManifestCurrentRaw>
+      <_IcsBootManifestCurrentPack>$(_IcsBootManifestCurrentBuildDir)\$(_IcsBootManifestCurrentBaseName).pack.s19</_IcsBootManifestCurrentPack>
+      <_IcsBootManifestCurrentSelected Condition="'$(IcsNativeAotEnableBinMake)' == 'true'">$(_IcsBootManifestCurrentPack)</_IcsBootManifestCurrentSelected>
+      <_IcsBootManifestCurrentSelected Condition="'$(_IcsBootManifestCurrentSelected)' == ''">$(_IcsBootManifestCurrentRaw)</_IcsBootManifestCurrentSelected>
+
+      <_IcsBootManifestFrozenElf Condition="'$(IcsNativeAotFrozenCoreElf)' != ''">$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreElf)'))</_IcsBootManifestFrozenElf>
+      <_IcsBootManifestFrozenDir Condition="'$(IcsNativeAotFrozenCoreArtifactsDir)' != ''">$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreArtifactsDir)'))</_IcsBootManifestFrozenDir>
+      <_IcsBootManifestFrozenDir Condition="'$(_IcsBootManifestFrozenDir)' == '' and '$(_IcsBootManifestFrozenElf)' != ''">$([System.IO.Path]::GetDirectoryName('$(_IcsBootManifestFrozenElf)'))</_IcsBootManifestFrozenDir>
+      <_IcsBootManifestFrozenBase Condition="'$(_IcsBootManifestFrozenElf)' != ''">$([System.IO.Path]::GetFileNameWithoutExtension('$(_IcsBootManifestFrozenElf)'))</_IcsBootManifestFrozenBase>
+      <_IcsBootManifestFrozenPack Condition="'$(_IcsBootManifestFrozenDir)' != ''">$(_IcsBootManifestFrozenDir)\$(_IcsBootManifestFrozenBase).pack.s19</_IcsBootManifestFrozenPack>
+      <_IcsBootManifestFrozenRaw Condition="'$(_IcsBootManifestFrozenDir)' != ''">$(_IcsBootManifestFrozenDir)\$(_IcsBootManifestFrozenBase).payload.s19</_IcsBootManifestFrozenRaw>
+      <_IcsBootManifestFrozenSelected Condition="Exists('$(_IcsBootManifestFrozenPack)')">$(_IcsBootManifestFrozenPack)</_IcsBootManifestFrozenSelected>
+      <_IcsBootManifestFrozenSelected Condition="'$(_IcsBootManifestFrozenSelected)' == ''">$(_IcsBootManifestFrozenRaw)</_IcsBootManifestFrozenSelected>
+
+      <IcsBootManifestImage1 Condition="'$(IcsBootManifestImage1)' == '' and '$(IcsNativeAotImageKind)' == 'Full'">$(_IcsBootManifestCurrentSelected)</IcsBootManifestImage1>
+      <IcsBootManifestImage1 Condition="'$(IcsBootManifestImage1)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp'">$(_IcsBootManifestFrozenSelected)</IcsBootManifestImage1>
+      <IcsBootManifestImage2 Condition="'$(IcsBootManifestImage2)' == '' and '$(IcsNativeAotImageKind)' == 'UserApp'">$(_IcsBootManifestCurrentSelected)</IcsBootManifestImage2>
+      <_IcsBootManifestImage2Arg Condition="'$(IcsBootManifestImage2)' != ''">--image2 &quot;$([System.IO.Path]::GetFullPath('$(IcsBootManifestImage2)'))&quot;</_IcsBootManifestImage2Arg>
+    </PropertyGroup>
+  </Target>
+
+  <!-- May be called directly with `dotnet build -t:IcsGenerateBootManifest`. -->
+  <Target Name="IcsGenerateBootManifest"
+          DependsOnTargets="_IcsResolveBootManifestInputs">
+    <Error Condition="!Exists('$(_IcsBootManifestGenerator)')"
+           Text="ICS Boot Manifest generator not found: $(_IcsBootManifestGenerator)" />
+    <Error Condition="!Exists('$(IcsBootManifestConfig)')"
+           Text="Boot Manifest config not found: $(IcsBootManifestConfig). Run 'dotnet build -t:IcsCreateBootManifestConfig' first." />
+    <Error Condition="'$(IcsBootManifestImage1)' == ''"
+           Text="IcsBootManifestImage1 is required. Pass the final image1 Raw or PackV13 S19 file." />
+    <Error Condition="!Exists('$(IcsBootManifestImage1)')"
+           Text="Boot Manifest image1 S19 not found: $(IcsBootManifestImage1)" />
+    <Error Condition="'$(IcsNativeAotImageKind)' == 'UserApp' and '$(IcsBootManifestImage2)' == ''"
+           Text="IcsBootManifestImage2 is required for FrozenCore + UserApp mode." />
+    <Error Condition="'$(IcsBootManifestImage2)' != '' and !Exists('$(IcsBootManifestImage2)')"
+           Text="Boot Manifest image2 S19 not found: $(IcsBootManifestImage2)" />
+    <MakeDir Directories="$(IcsBootManifestOutputDir)" />
+    <Exec Command="&quot;$(IcsBootManifestPython)&quot; &quot;$(_IcsBootManifestGenerator)&quot; --config &quot;$([System.IO.Path]::GetFullPath('$(IcsBootManifestConfig)'))&quot; --image1 &quot;$([System.IO.Path]::GetFullPath('$(IcsBootManifestImage1)'))&quot; $(_IcsBootManifestImage2Arg) --output &quot;$([System.IO.Path]::GetFullPath('$(IcsBootManifestOutput)'))&quot; --report &quot;$([System.IO.Path]::GetFullPath('$(IcsBootManifestReport)'))&quot;"
+          IgnoreExitCode="false"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="High"
+          StandardErrorImportance="High" />
+  </Target>
+
+  <!-- Existing config opts a normal NativeAOT Full/UserApp build into automatic generation. -->
+  <Target Name="IcsGenerateBootManifestAfterNativeAot"
+          AfterTargets="IcsLinkWithSdkTemplate"
+          DependsOnTargets="IcsGenerateBootManifest"
+          Condition="'$(IcsGenerateBootManifest)' == 'true' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'UserApp')" />
+
+  <!-- Validate and print bootmanifest.bin without exposing the SDK script path. -->
+  <Target Name="IcsDumpBootManifest">
+    <Error Condition="!Exists('$(_IcsBootManifestDumpTool)')"
+           Text="ICS Boot Manifest dump tool not found: $(_IcsBootManifestDumpTool)" />
+    <Error Condition="!Exists('$(IcsBootManifestInput)')"
+           Text="Boot Manifest input not found: $(IcsBootManifestInput). Set IcsBootManifestInput to the bootmanifest.bin path." />
+    <Exec Command="&quot;$(IcsBootManifestPython)&quot; &quot;$(_IcsBootManifestDumpTool)&quot; &quot;$([System.IO.Path]::GetFullPath('$(IcsBootManifestInput)'))&quot;"
+          IgnoreExitCode="false"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="High"
+          StandardErrorImportance="High" />
+  </Target>
+
+  <!-- UserApp ILC consumes the contract produced by the matching FrozenCore build. -->
+  <Target Name="IcsAddUserAppIlcArgs"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          DependsOnTargets="IcsResolveFrozenCoreSuite"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IcsNativeAotImageKind)' == 'UserApp'">
+    <PropertyGroup>
+      <_IcsUserAppFrozenCoreContract>$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreContract)'))</_IcsUserAppFrozenCoreContract>
+      <_IcsUserAppRequirements>$([System.IO.Path]::GetFullPath('$(NativeIntermediateOutputPath)FrozenCore.requirements.xml'))</_IcsUserAppRequirements>
+      <_IcsLinkerRootsIlcOutput>$([System.IO.Path]::GetFullPath('$(NativeIntermediateOutputPath)UserApp.linker-roots.rsp'))</_IcsLinkerRootsIlcOutput>
+    </PropertyGroup>
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_IcsLinkerRootsIlcOutput)'))" />
+    <Error Condition="!Exists('$(_IcsUserAppFrozenCoreContract)')"
+      Text="FrozenCore Contract not found: $(_IcsUserAppFrozenCoreContract). Build FrozenCore $(IcsNativeAotFrozenCoreConfiguration)/$(_IcsNativeAotFrozenCoreExecutionMode) first." />
+    <ItemGroup>
+      <IlcArg Include="--multifile" />
+      <IlcArg Include="--scan" />
+      <IlcArg Include="$([MSBuild]::Escape('--frozen-user-assemblies:$(IcsFrozenCoreUserAssemblies)'))" />
+      <IlcArg Include="--frozen-entry-manifest:$(_IcsUserAppFrozenCoreContract)" />
+      <IlcArg Include="--user-app-linker-roots-output:$(_IcsLinkerRootsIlcOutput)" />
+      <IlcArg Include="--verify-frozen-core-assets"
+              Condition="'$(IcsVerifyFrozenCoreAssets)' == 'true'" />
+      <IlcArg Include="--no-verify-frozen-core-assets"
+              Condition="'$(IcsVerifyFrozenCoreAssets)' != 'true'" />
+      <IlcArg Include="--frozen-core-requirements-output:$(_IcsUserAppRequirements)"
+              Condition="'$(IcsEmitFrozenCoreRequirements)' == 'true'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- FrozenCore is a normal single ILC compilation. It scans the user assemblies,
+       emits only FrozenCore-owned code, and writes the final consumer contract. -->
+  <Target Name="IcsAddFrozenCoreIlcArgs"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IcsNativeAotImageKind)' == 'FrozenCore'">
+    <PropertyGroup>
+      <_IcsFrozenCoreContractOutput>$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreContractOutput)'))</_IcsFrozenCoreContractOutput>
+      <_IcsLinkerRootsIlcOutput>$([System.IO.Path]::GetFullPath('$(NativeIntermediateOutputPath)FrozenCore.linker-roots.rsp'))</_IcsLinkerRootsIlcOutput>
+      <_IcsFrozenCoreExportsIlcOutput>$([System.IO.Path]::GetFullPath('$(IcsNativeAotFrozenCoreExportSymbolsOutput)'))</_IcsFrozenCoreExportsIlcOutput>
+    </PropertyGroup>
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_IcsFrozenCoreContractOutput)'));$([System.IO.Path]::GetDirectoryName('$(_IcsLinkerRootsIlcOutput)'));$([System.IO.Path]::GetDirectoryName('$(_IcsFrozenCoreExportsIlcOutput)'))" />
+    <ItemGroup>
+      <IlcArg Include="--nativelib" />
+      <IlcArg Include="--multifile" />
+      <IlcArg Include="--scan" />
+      <IlcArg Include="$([MSBuild]::Escape('--frozen-user-assemblies:$(IcsFrozenCoreUserAssemblies)'))" />
+      <!-- Optional: assemblies that make up the FrozenCore application itself. This declares
+           what FrozenCore genuinely uses; it is not an ownership role. -->
+      <IlcArg Include="--frozen-precompile-assemblies:$(IcsFrozenCorePrecompileAssemblies)"
+              Condition="'$(IcsFrozenCorePrecompileAssemblies)' != ''" />
+      <IlcArg Include="--frozen-core-manifest-output:$(_IcsFrozenCoreContractOutput)" />
+      <IlcArg Include="--frozen-core-linker-roots-output:$(_IcsLinkerRootsIlcOutput)" />
+      <IlcArg Include="--frozen-core-exports-output:$(_IcsFrozenCoreExportsIlcOutput)" />
+      <IlcArg Include="--verify-frozen-core-assets"
+              Condition="'$(IcsVerifyFrozenCoreAssets)' == 'true'" />
+      <IlcArg Include="--no-verify-frozen-core-assets"
+              Condition="'$(IcsVerifyFrozenCoreAssets)' != 'true'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- ICS NativeAOT loader uses fixed exported thunks; avoid emitting relative code relocations by default. -->
+  <Target Name="IcsAddDefaultIlcCodegenArgs"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IcsEnableNoRelCodeRelocs)' != 'false'">
+    <ItemGroup>
+      <IlcArg Remove="--codegenopt=NativeAotNoRelCodeRelocs=1" />
+      <IlcArg Include="--codegenopt=NativeAotNoRelCodeRelocs=1" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Optional compiler diagnostics. Consumers set properties instead of adding IlcArg items. -->
+  <Target Name="IcsAddIlcReportArgs"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and ('$(IcsFrozenResourceReport)' != '' or '$(IcsPerformanceReport)' != '' or '$(IcsPrintPerformance)' == 'true' or '$(IcsPerformanceDetail)' == 'true')">
+    <ItemGroup>
+      <IlcArg Include="--frozen-resource-report:$([System.IO.Path]::GetFullPath('$(IcsFrozenResourceReport)'))"
+              Condition="'$(IcsFrozenResourceReport)' != ''" />
+      <IlcArg Include="--performance-report:$([System.IO.Path]::GetFullPath('$(IcsPerformanceReport)'))"
+              Condition="'$(IcsPerformanceReport)' != ''" />
+      <IlcArg Include="--print-performance"
+              Condition="'$(IcsPrintPerformance)' == 'true'" />
+      <IlcArg Include="--performance-detail"
+              Condition="'$(IcsPerformanceDetail)' == 'true'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- ARM32 debug: emit managed debug index. On Linux, ILC's System.CommandLine
+       parser doesn't recognize the colon-separated arg syntax used here
+       and aborts with "No files matching". Skip on Linux; managed-debug-index
+       support is not required for the release build to link. -->
+  <Target Name="IcsAddIlcDebugArgs"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(OS)' == 'Windows_NT' and ('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'UserApp')">
+    <ItemGroup>
+      <IlcArg Include="--emit-managed-debug-index:$(IntermediateOutputPath)managed_debug_index.ilc.json" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Protected assembly: pass license to ILC so it can decrypt protected reference assemblies -->
+  <Target Name="IcsAddProtectedAssemblyIlcArgs"
+          BeforeTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(IcsEnableNuttxAot)' == 'true' and ('$(_IcsEnableProtectedAssembly)' == 'true' or '$(_IcsEnableProtectedExtraLicenses)' == 'true')">
+    <!-- Own license (also triggers encrypt) -->
+    <ItemGroup>
+      <_IcsLicenseItem Condition="'$(_IcsEnableProtectedAssembly)' == 'true'" Include="$(IcsProtectedAssemblyLicense)" />
+      <_IcsLicenseItem Condition="'$(_IcsEnableProtectedExtraLicenses)' == 'true'" Include="$(IcsProtectedAssemblyExtraLicenses)" />
+    </ItemGroup>
+    <ItemGroup>
+      <IlcArg Include="@(_IcsLicenseItem->'--protected-assembly-license:%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Protect each clean compiler output exactly once. The protection format uses a
+       random nonce, so re-running the tool for identical IL changes the DLL hash and
+       invalidates a FrozenCore build record before the matching UserApp is packaged.
+       Keep the protected artifact in obj and replay those exact bytes to bin after the
+       SDK's normal CopyFilesToOutputDirectory target restores the plain assembly. -->
+  <Target Name="_IcsResolveProtectedAssemblyPaths"
+          Condition="'$(_IcsEnableProtectedAssembly)' == 'true'">
+    <PropertyGroup>
+      <_IcsUnprotectedAssembly>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)$(TargetName)$(TargetExt)'))</_IcsUnprotectedAssembly>
+      <_IcsProtectToolDir>$(_NuttxIlcRoot)\compiler</_IcsProtectToolDir>
+      <_IcsProtectTool>$(_IcsProtectToolDir)\ilc-protect-assembly$(_IcsExeSuffix)</_IcsProtectTool>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_IcsUnprotectedAssembly)')"
+           Text="Unprotected intermediate assembly not found: $(_IcsUnprotectedAssembly)" />
+    <GetFileHash Files="$(_IcsUnprotectedAssembly)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_IcsUnprotectedAssemblyWithHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <!-- The clean compiler output is deterministic, but MSBuild can rewrite it
+           with a newer timestamp after an imported targets change. Keying the cache
+           by content prevents that harmless rebuild from creating a new random
+           protection shell and invalidating a matching FrozenCore record. -->
+      <_IcsProtectedContentHash>%(_IcsUnprotectedAssemblyWithHash.FileHash)</_IcsProtectedContentHash>
+      <_IcsProtectedCache>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)protected\$(_IcsProtectedContentHash)\$(TargetName).protected$(TargetExt)'))</_IcsProtectedCache>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="IcsGenerateProtectedAssembly"
+          DependsOnTargets="_IcsResolveProtectedAssemblyPaths"
+          Inputs="$(IcsProtectedAssemblyLicense);$(_IcsProtectTool)"
+          Outputs="$(_IcsProtectedCache)"
+          Condition="'$(_IcsEnableProtectedAssembly)' == 'true'">
+    <PropertyGroup>
+      <!-- Cecil resolves referenced types beside its output. Stage in TargetDir,
+           where CopyFilesToOutputDirectory has assembled the complete reference set,
+           then copy the finished shell into the persistent intermediate cache. A
+           per-invocation name also prevents parallel project builds from sharing a
+           partially written file. -->
+      <_IcsProtectedStaging>$(TargetDir)$(TargetName).protected.$([System.Guid]::NewGuid())$(TargetExt)</_IcsProtectedStaging>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_IcsProtectTool)')"
+           Text="Protected assembly tool not found: $(_IcsProtectTool)" />
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_IcsProtectedCache)'))" />
+    <Exec Command="&quot;$(_IcsProtectTool)&quot; protect --input &quot;$(_IcsUnprotectedAssembly)&quot; --license &quot;$(IcsProtectedAssemblyLicense)&quot; -o &quot;$(_IcsProtectedStaging)&quot;" />
+    <Error Condition="!Exists('$(_IcsProtectedStaging)')"
+           Text="Protected assembly tool did not produce: $(_IcsProtectedStaging)" />
+    <Copy SourceFiles="$(_IcsProtectedStaging)"
+          DestinationFiles="$(_IcsProtectedCache)" />
+    <Delete Files="$(_IcsProtectedStaging)" />
+    <Message Text="Protected assembly cache: $(_IcsProtectedCache)" Importance="high" />
+  </Target>
+
+  <Target Name="IcsProtectAssembly"
+          AfterTargets="CopyFilesToOutputDirectory"
+          DependsOnTargets="IcsGenerateProtectedAssembly"
+          Condition="'$(_IcsEnableProtectedAssembly)' == 'true' and Exists('$(TargetPath)')">
+    <Error Condition="!Exists('$(_IcsProtectedCache)')"
+           Text="Protected assembly cache not found: $(_IcsProtectedCache)" />
+    <!-- Copy under the assembly's real name so ordinary CLR resolution still works. -->
+    <Copy SourceFiles="$(_IcsProtectedCache)"
+          DestinationFiles="$(TargetDir)$(TargetName)$(TargetExt)"
+          SkipUnchangedFiles="true" />
+    <Message Text="Protected assembly replaced: $(TargetDir)$(TargetName)$(TargetExt)" Importance="high" />
+  </Target>
+
+  <!-- Protected assembly: if ProjectReference CopyLocal already copied a plain DLL, replace it with the protected project output. -->
+  <Target Name="IcsCopyProtectedReferenceAssemblies"
+          AfterTargets="CopyFilesToOutputDirectory"
+          Condition="'$(_IcsEnableProtectedAssembly)' == 'true'">
+    <MSBuild Projects="@(ProjectReference)"
+             Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration);Platform=$(Platform);TargetFramework=$(TargetFramework)"
+             BuildInParallel="true"
+             SkipNonexistentProjects="true"
+             Condition="'@(ProjectReference)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_IcsProtectedProjectReferenceOutput" />
+    </MSBuild>
+
+    <ItemGroup>
+      <_IcsProtectedProjectReferenceToCopy Include="@(_IcsProtectedProjectReferenceOutput)"
+                                           Condition="Exists('%(_IcsProtectedProjectReferenceOutput.FullPath)') and '%(_IcsProtectedProjectReferenceOutput.Extension)' == '.dll'">
+        <DestinationPath>$(TargetDir)%(_IcsProtectedProjectReferenceOutput.Filename)%(_IcsProtectedProjectReferenceOutput.Extension)</DestinationPath>
+      </_IcsProtectedProjectReferenceToCopy>
+    </ItemGroup>
+
+    <Copy SourceFiles="@(_IcsProtectedProjectReferenceToCopy->'%(FullPath)')"
+          DestinationFiles="@(_IcsProtectedProjectReferenceToCopy->'%(DestinationPath)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(_IcsProtectedProjectReferenceToCopy)' != ''" />
+  </Target>
+</Project>
