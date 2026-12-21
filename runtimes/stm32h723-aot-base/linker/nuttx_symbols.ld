@@ -546,6 +546,7 @@ PROVIDE(devurandom_register = 0x08000a05);
 PROVIDE(devzero_register = 0x08000a09);
 PROVIDE(dir_allocate = 0x08000a0d);
 PROVIDE(dirname = 0x08000a11);
+PROVIDE(dlerror = 0x080020f9);
 PROVIDE(dma_align_manager_finish = 0x08000a15);
 PROVIDE(dma_align_manager_get_align_buffer = 0x08000a19);
 PROVIDE(dma_align_manager_init = 0x08000a1d);
