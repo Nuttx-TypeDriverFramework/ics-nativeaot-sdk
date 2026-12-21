@@ -23,7 +23,6 @@ nuttx-nativeaot-sdk/
 ├── tools/                      # BinMake 与链接辅助脚本
 ├── toolchain/                  # 唯一一套 .NET 10 NativeAOT ILC + BCL
 └── runtimes/                   # 各开发板预编译运行时
-    ├── stm32h723/
     ├── stm32h723-aot-base/
     └── stm32h743-aot-base/
 ```
@@ -104,7 +103,6 @@ nuttx-nativeaot-sdk/
 ├── tools/                      # BinMake & link helper scripts
 ├── toolchain/                  # Single .NET 10 NativeAOT ILC + BCL
 └── runtimes/                   # Prebuilt board runtimes
-    ├── stm32h723/
     ├── stm32h723-aot-base/
     └── stm32h743-aot-base/
 ```
