@@ -80,6 +80,23 @@ ics-studio doctor
 dotnet publish -r linux-arm -c Release -p:PublishAot=true
 ```
 
+### 混合 C# + C 静态库（`.a`）
+
+支持在 C# NativeAOT 应用中静态链接自定义 ARM Cortex-M C 静态库（`.a`），并通过 `DirectPInvoke` 直接静态调用 C 函数（支持完整 DWARF 源码级混调）：
+
+```powershell
+# 使用 CLI 创建 ABI 对齐的独立 C 静态库工程
+ics-studio new --c-static-lib --name MyNativeLib --out ..\MyNativeLib
+```
+
+在 C# 应用的 `.csproj` 中声明 `<IcsNativeStaticLib>`（设置 `DirectPInvoke` 后会自动注入 `<DirectPInvoke>`，无需重复配置；按需可加 `WholeArchive="true"`）：
+
+```xml
+<ItemGroup>
+  <IcsNativeStaticLib Include="..\MyNativeLib\build\libmy_native.a" DirectPInvoke="my_native" />
+</ItemGroup>
+```
+
 ---
 
 <a id="english"></a>
@@ -156,4 +173,21 @@ Build and package `Full.pack.bin`:
 
 ```powershell
 dotnet publish -r linux-arm -c Release -p:PublishAot=true
+```
+
+### Mixed C# + C Static Library (`.a`)
+
+Link custom ARM Cortex-M C static libraries (`.a`) directly into your C# NativeAOT firmware image with zero-overhead `DirectPInvoke` calls and full DWARF mixed-language debugging:
+
+```powershell
+# Scaffold an ABI-aligned standalone C static library project
+ics-studio new --c-static-lib --name MyNativeLib --out ..\MyNativeLib
+```
+
+Reference the compiled archive in your C# `.csproj` via `<IcsNativeStaticLib>` (`DirectPInvoke` is automatically forwarded to ILC; optionally set `WholeArchive="true"` to retain all object members):
+
+```xml
+<ItemGroup>
+  <IcsNativeStaticLib Include="..\MyNativeLib\build\libmy_native.a" DirectPInvoke="my_native" />
+</ItemGroup>
 ```
