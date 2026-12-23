@@ -26,9 +26,6 @@
     "RAM",
     "XIP"
   ],
-  "includedLibraries": [
-    "NuttX.Typed"
-  ],
   "baseFirmwareFile": "runtime/ics_nuttx_aot_runtime_enc.bin",
   "baseFirmwareHash": "sha256:fd928534b068ab82844243de434617223ca2dfe23bf4f2e238e3583adc1aa312",
   "exportedFunctionCount": 1931,
