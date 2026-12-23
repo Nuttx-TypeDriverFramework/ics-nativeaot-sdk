@@ -63,49 +63,43 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Dynamically load board CPU flags and defines from runtime-board.icsboard when present;
-# fall back to STM32H723 defaults for legacy board packages without runtime-board.icsboard.
+# Load board CPU flags and defines strictly from runtime-board.icsboard (single source of truth).
 set(_ics_board_manifest "${ICS_BOARD_SUPPORT_PACKAGE}/runtime-board.icsboard")
+if(NOT EXISTS "${_ics_board_manifest}")
+    message(FATAL_ERROR
+        "Board runtime manifest not found: '${_ics_board_manifest}'. "
+        "Every ICS NativeAOT board runtime package must provide 'runtime-board.icsboard' with 'arch.cpuFlags'.")
+endif()
+
 set(ICS_NATIVEAOT_USER_ARCH_FLAGS "")
 set(ICS_NATIVEAOT_BOARD_DEFINES "")
-if(EXISTS "${_ics_board_manifest}")
-    file(READ "${_ics_board_manifest}" _ics_board_json)
-    string(JSON _ics_cpu_flags_len ERROR_VARIABLE _ics_cpu_flags_err LENGTH "${_ics_board_json}" arch cpuFlags)
-    if(NOT _ics_cpu_flags_err AND _ics_cpu_flags_len GREATER 0)
-        math(EXPR _ics_cpu_flags_last "${_ics_cpu_flags_len} - 1")
-        foreach(_idx RANGE 0 ${_ics_cpu_flags_last})
-            string(JSON _flag GET "${_ics_board_json}" arch cpuFlags ${_idx})
-            list(APPEND ICS_NATIVEAOT_USER_ARCH_FLAGS "${_flag}")
-        endforeach()
-    endif()
-    string(JSON _ics_defines_len ERROR_VARIABLE _ics_defines_err LENGTH "${_ics_board_json}" arch defines)
-    if(NOT _ics_defines_err AND _ics_defines_len GREATER 0)
-        math(EXPR _ics_defines_last "${_ics_defines_len} - 1")
-        foreach(_idx RANGE 0 ${_ics_defines_last})
-            string(JSON _def GET "${_ics_board_json}" arch defines ${_idx})
-            list(APPEND ICS_NATIVEAOT_BOARD_DEFINES "${_def}")
-        endforeach()
-    endif()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ics_board_manifest}")
-    message(STATUS "Board arch flags (runtime-board.icsboard): ${ICS_NATIVEAOT_USER_ARCH_FLAGS}")
-    message(STATUS "Board defines (runtime-board.icsboard): ${ICS_NATIVEAOT_BOARD_DEFINES}")
+file(READ "${_ics_board_manifest}" _ics_board_json)
+string(JSON _ics_cpu_flags_len ERROR_VARIABLE _ics_cpu_flags_err LENGTH "${_ics_board_json}" arch cpuFlags)
+if(NOT _ics_cpu_flags_err AND _ics_cpu_flags_len GREATER 0)
+    math(EXPR _ics_cpu_flags_last "${_ics_cpu_flags_len} - 1")
+    foreach(_idx RANGE 0 ${_ics_cpu_flags_last})
+        string(JSON _flag GET "${_ics_board_json}" arch cpuFlags ${_idx})
+        list(APPEND ICS_NATIVEAOT_USER_ARCH_FLAGS "${_flag}")
+    endforeach()
 endif()
+string(JSON _ics_defines_len ERROR_VARIABLE _ics_defines_err LENGTH "${_ics_board_json}" arch defines)
+if(NOT _ics_defines_err AND _ics_defines_len GREATER 0)
+    math(EXPR _ics_defines_last "${_ics_defines_len} - 1")
+    foreach(_idx RANGE 0 ${_ics_defines_last})
+        string(JSON _def GET "${_ics_board_json}" arch defines ${_idx})
+        list(APPEND ICS_NATIVEAOT_BOARD_DEFINES "${_def}")
+    endforeach()
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ics_board_manifest}")
 
 if(NOT ICS_NATIVEAOT_USER_ARCH_FLAGS)
-    set(ICS_NATIVEAOT_USER_ARCH_FLAGS
-        "-march=armv7e-m"
-        "-mfloat-abi=hard"
-        "-mfpu=fpv5-d16"
-        "-mthumb"
-    )
+    message(FATAL_ERROR
+        "Missing or empty 'arch.cpuFlags' in '${_ics_board_manifest}'. "
+        "Declare target CPU/FPU/ABI flags (e.g. [\"-mcpu=cortex-m7\", \"-mthumb\", \"-mfpu=fpv5-d16\", \"-mfloat-abi=hard\"]) in runtime-board.icsboard.")
 endif()
 
-if(NOT ICS_NATIVEAOT_BOARD_DEFINES)
-    set(ICS_NATIVEAOT_BOARD_DEFINES
-        "STM32H7"
-        "STM32H723xx"
-    )
-endif()
+message(STATUS "Board arch flags (runtime-board.icsboard): ${ICS_NATIVEAOT_USER_ARCH_FLAGS}")
+message(STATUS "Board defines (runtime-board.icsboard): ${ICS_NATIVEAOT_BOARD_DEFINES}")
 
 set(ICS_NATIVEAOT_USER_C_COMPILE_FLAGS
     "-O1"

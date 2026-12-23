@@ -6,8 +6,16 @@
   "board": "stm32h743-aot-base",
   "arch": {
     "targetArch": "arm",
-    "cpuFlags": [],
-    "defines": []
+    "cpuFlags": [
+      "-mcpu=cortex-m7",
+      "-mthumb",
+      "-mfpu=fpv5-d16",
+      "-mfloat-abi=hard"
+    ],
+    "defines": [
+      "STM32H7",
+      "STM32H743xx"
+    ]
   },
   "supportedImageKinds": [
     "Full",
