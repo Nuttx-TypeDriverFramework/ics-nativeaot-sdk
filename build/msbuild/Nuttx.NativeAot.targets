@@ -1,7 +1,11 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <!-- Import single-file user settings (IcsArmToolchainBin, etc.) from NuttX SDK Manager -->
-  <Import Project="$(LocalAppData)\NuttxSdk\nuttx-sdk.props"
-          Condition="'$(LocalAppData)' != '' and Exists('$(LocalAppData)\NuttxSdk\nuttx-sdk.props')" />
+  <!-- Import single-file user settings (IcsArmToolchainBin, etc.) from ICS Embedded Studio -->
+  <Import Project="$(ICS_STUDIO_HOME)\ics-studio.props"
+          Condition="'$(ICS_STUDIO_HOME)' != '' and Exists('$(ICS_STUDIO_HOME)\ics-studio.props')" />
+  <Import Project="$(LocalAppData)\IcsStudio\ics-studio.props"
+          Condition="'$(ICS_STUDIO_HOME)' == '' and '$(LocalAppData)' != '' and Exists('$(LocalAppData)\IcsStudio\ics-studio.props')" />
+  <Import Project="$(HOME)/.local/share/IcsStudio/ics-studio.props"
+          Condition="'$(ICS_STUDIO_HOME)' == '' and '$(LocalAppData)' == '' and '$(HOME)' != '' and Exists('$(HOME)/.local/share/IcsStudio/ics-studio.props')" />
 
   <PropertyGroup>
     <!-- Unified flat NuttX NativeAOT SDK root (computed relative to build\msbuild\Nuttx.NativeAot.targets) -->
@@ -68,10 +72,9 @@
     <IlcFrameworkPath Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IlcFrameworkPath)' != '' and !HasTrailingSlash('$(IlcFrameworkPath)')">$(IlcFrameworkPath)\</IlcFrameworkPath>
 
     <!-- Mandatory explicit TLS-enabled ARM GCC bin directory (no silent PATH fallback).
-         Accepts either the toolchain bin/ dir or its root dir via IcsArmToolchainBin (from nuttx-sdk.props or -p:IcsArmToolchainBin=...). -->
+         Accepts either the toolchain bin/ dir or its root dir via IcsArmToolchainBin (from ics-studio.props or -p:IcsArmToolchainBin=...). -->
     <_IcsArmGccExeName Condition="'$(OS)' == 'Windows_NT'">arm-none-eabi-gcc.exe</_IcsArmGccExeName>
     <_IcsArmGccExeName Condition="'$(OS)' != 'Windows_NT'">arm-none-eabi-gcc</_IcsArmGccExeName>
-    <IcsArmToolchainBin Condition="'$(IcsArmToolchainBin)' == '' and '$(NuttxArmGccBin)' != ''">$(NuttxArmGccBin)</IcsArmToolchainBin>
     <_IcsGccBin Condition="'$(IcsArmToolchainBin)' != '' and Exists('$(IcsArmToolchainBin)\$(_IcsArmGccExeName)')">$(IcsArmToolchainBin)</_IcsGccBin>
     <_IcsGccBin Condition="'$(_IcsGccBin)' == '' and '$(IcsArmToolchainBin)' != '' and Exists('$(IcsArmToolchainBin)\bin\$(_IcsArmGccExeName)')">$(IcsArmToolchainBin)\bin</_IcsGccBin>
 
@@ -182,9 +185,9 @@
     <Error Condition="!Exists('$(IcsBoardSupportPackage)')"
            Text="Board runtime directory not found: '$(IcsBoardSupportPackage)' (NuttxBoard='$(NuttxBoard)'). Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxAvailableBoards)." />
     <Error Condition="'$(IcsArmToolchainBin)' == ''"
-           Text="IcsArmToolchainBin is not configured. NuttX NativeAOT requires an explicit TLS-enabled ARM GCC toolchain (system PATH fallback is disabled). Configure it in NuttX SDK Manager (Project &amp; Environment -&gt; Doctor -&gt; ARM GCC), run 'nuttx-sdk config set-arm-gcc &lt;dir&gt;', or pass -p:IcsArmToolchainBin=&lt;dir&gt;." />
+           Text="IcsArmToolchainBin is not configured. NuttX NativeAOT requires an explicit TLS-enabled ARM GCC toolchain (system PATH fallback is disabled). Configure it in ICS Embedded Studio (Project &amp; Environment -&gt; Doctor -&gt; ARM GCC), run 'ics-studio config set-arm-gcc &lt;dir&gt;', or pass -p:IcsArmToolchainBin=&lt;dir&gt;." />
     <Error Condition="'$(IcsArmToolchainBin)' != '' and '$(_IcsGccBin)' == ''"
-           Text="Configured IcsArmToolchainBin '$(IcsArmToolchainBin)' does not contain '$(_IcsArmGccExeName)' (checked root and bin/). Please configure your custom TLS-enabled ARM GCC path in NuttX SDK Manager or via 'nuttx-sdk config set-arm-gcc &lt;dir&gt;'." />
+           Text="Configured IcsArmToolchainBin '$(IcsArmToolchainBin)' does not contain '$(_IcsArmGccExeName)' (checked root and bin/). Please configure your custom TLS-enabled ARM GCC path in ICS Embedded Studio or via 'ics-studio config set-arm-gcc &lt;dir&gt;'." />
   </Target>
 
   <ItemGroup Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IlcSdkPath)' != '' and '@(PrivateSdkAssemblies)' == ''">
