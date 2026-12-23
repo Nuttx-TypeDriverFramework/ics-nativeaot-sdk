@@ -1,0 +1,6 @@
+{
+  "id": "ICS.NativeAot.Sdk",
+  "version": "1.0.0",
+  "displayName": "ICS .NET 10 NativeAOT SDK",
+  "description": "Unified .NET 10 NativeAOT cross-compiler, MSBuild targets, BinMake tools, and prebuilt board runtimes for ICS embedded ARM targets."
+}

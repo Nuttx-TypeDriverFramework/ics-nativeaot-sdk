@@ -63,9 +63,9 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Dynamically load board CPU flags and defines from runtime-board.json when present;
-# fall back to STM32H723 defaults for legacy board packages without runtime-board.json.
-set(_ics_board_manifest "${ICS_BOARD_SUPPORT_PACKAGE}/runtime-board.json")
+# Dynamically load board CPU flags and defines from runtime-board.icsboard when present;
+# fall back to STM32H723 defaults for legacy board packages without runtime-board.icsboard.
+set(_ics_board_manifest "${ICS_BOARD_SUPPORT_PACKAGE}/runtime-board.icsboard")
 set(ICS_NATIVEAOT_USER_ARCH_FLAGS "")
 set(ICS_NATIVEAOT_BOARD_DEFINES "")
 if(EXISTS "${_ics_board_manifest}")
@@ -87,8 +87,8 @@ if(EXISTS "${_ics_board_manifest}")
         endforeach()
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ics_board_manifest}")
-    message(STATUS "Board arch flags (runtime-board.json): ${ICS_NATIVEAOT_USER_ARCH_FLAGS}")
-    message(STATUS "Board defines (runtime-board.json): ${ICS_NATIVEAOT_BOARD_DEFINES}")
+    message(STATUS "Board arch flags (runtime-board.icsboard): ${ICS_NATIVEAOT_USER_ARCH_FLAGS}")
+    message(STATUS "Board defines (runtime-board.icsboard): ${ICS_NATIVEAOT_BOARD_DEFINES}")
 endif()
 
 if(NOT ICS_NATIVEAOT_USER_ARCH_FLAGS)

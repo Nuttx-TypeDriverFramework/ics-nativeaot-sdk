@@ -8,7 +8,7 @@
           Condition="'$(ICS_STUDIO_HOME)' == '' and '$(LocalAppData)' == '' and '$(HOME)' != '' and Exists('$(HOME)/.local/share/IcsStudio/ics-studio.props')" />
 
   <PropertyGroup>
-    <!-- Unified flat NuttX NativeAOT SDK root (computed relative to build\msbuild\Nuttx.NativeAot.targets) -->
+    <!-- Unified flat ICS NativeAOT SDK root (computed relative to build\msbuild\ICS.NativeAot.targets) -->
     <NuttxNativeAotSdkRoot Condition="'$(NuttxNativeAotSdkRoot)' == '' and '$(IcsCSharpSdk)' != ''">$(IcsCSharpSdk)</NuttxNativeAotSdkRoot>
     <NuttxNativeAotSdkRoot Condition="'$(NuttxNativeAotSdkRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</NuttxNativeAotSdkRoot>
     <IcsCSharpSdk Condition="'$(IcsCSharpSdk)' == '' and '$(NuttxNativeAotSdkRoot)' != ''">$(NuttxNativeAotSdkRoot)</IcsCSharpSdk>
@@ -173,7 +173,7 @@
           BeforeTargets="PrepareForBuild"
           Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IcsNativeAotSkipFinalLink)' != 'true'">
     <ItemGroup Condition="Exists('$(NuttxNativeAotSdkRoot)\runtimes')">
-      <_NuttxAvailableBoardManifest Include="$(NuttxNativeAotSdkRoot)\runtimes\**\runtime-board.json" />
+      <_NuttxAvailableBoardManifest Include="$(NuttxNativeAotSdkRoot)\runtimes\**\runtime-board.icsboard" />
     </ItemGroup>
     <PropertyGroup>
       <_NuttxAvailableBoards>@(_NuttxAvailableBoardManifest->'%(RecursiveDir)', ', ')</_NuttxAvailableBoards>
@@ -297,7 +297,7 @@
     </PropertyGroup>
 
     <ItemGroup Condition="Exists('$(NuttxNativeAotSdkRoot)\runtimes')">
-      <_NuttxLinkAvailableBoardManifest Include="$(NuttxNativeAotSdkRoot)\runtimes\**\runtime-board.json" />
+      <_NuttxLinkAvailableBoardManifest Include="$(NuttxNativeAotSdkRoot)\runtimes\**\runtime-board.icsboard" />
     </ItemGroup>
     <PropertyGroup>
       <_NuttxLinkAvailableBoards>@(_NuttxLinkAvailableBoardManifest->'%(RecursiveDir)', ', ')</_NuttxLinkAvailableBoards>
