@@ -256,7 +256,7 @@ set(ICS_NATIVEAOT_FROZENCORE_EXPORT_SYMBOLS "" CACHE FILEPATH "ILC-generated Fro
 set(ICS_NATIVEAOT_FROZENCORE_EXPORTS_LD "" CACHE FILEPATH "Matching FrozenCore published symbol address script")
 set(ICS_NATIVEAOT_LINKER_ROOTS "" CACHE FILEPATH "ILC-generated exact linker roots for physical ABI assets and hydration targets")
 set(ICS_NATIVEAOT_USERAPP_LINKER_SCRIPT "${CMAKE_BINARY_DIR}/ics_userapp.ld" CACHE FILEPATH "UserApp linker script generated from ICS_NATIVEAOT_FROZENCORE_ELF")
-set(ICS_NATIVEAOT_LAYOUT "${ICS_BOARD_SUPPORT_PACKAGE}/nativeaot-layout.json" CACHE FILEPATH "Board NativeAOT execution layout")
+set(ICS_NATIVEAOT_LAYOUT "${ICS_BOARD_SUPPORT_PACKAGE}/runtime-board.icsboard" CACHE FILEPATH "Board NativeAOT execution layout (runtime-board.icsboard)")
 set(ICS_NATIVEAOT_EXECUTION_MODE "RAM" CACHE STRING "NativeAOT execution mode: RAM or XIP")
 set_property(CACHE ICS_NATIVEAOT_EXECUTION_MODE PROPERTY STRINGS RAM XIP)
 set(ICS_NATIVEAOT_BINMAKE_PACKAGE ON CACHE BOOL "Generate PackV13 S19/BIN with the board BinMake tool")

@@ -15,7 +15,6 @@ from typing import Any
 VALID_EXECUTION_MODES = ("RAM", "XIP")
 VALID_IMAGE_KINDS = ("Full", "FrozenCore", "UserApp")
 ROOT_FIELDS = {
-    "version",
     "alignment",
     "image_header_size",
     "regions",
@@ -112,14 +111,14 @@ def load_layout(path: Path) -> NativeAotLayout:
 
     if not isinstance(document, dict):
         raise LayoutError("layout root must be a JSON object")
+    if "layout" in document and isinstance(document["layout"], dict):
+        document = document["layout"]
     missing = ROOT_FIELDS - document.keys()
     extra = document.keys() - ROOT_FIELDS
     if missing:
         raise LayoutError(f"layout is missing fields: {', '.join(sorted(missing))}")
     if extra:
         raise LayoutError(f"layout contains unknown fields: {', '.join(sorted(extra))}")
-    if document["version"] != 3:
-        raise LayoutError(f"unsupported layout version: {document['version']!r}")
 
     alignment = parse_integer(document["alignment"], "alignment")
     if alignment < 4 or alignment & (alignment - 1):
