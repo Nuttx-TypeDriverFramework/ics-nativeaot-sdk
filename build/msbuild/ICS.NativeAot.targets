@@ -1,11 +1,14 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- Import single-file user settings (IcsArmToolchainBin, etc.) from ICS Embedded Studio -->
   <Import Project="$(ICS_STUDIO_HOME)\ics-studio.props"
-          Condition="'$(ICS_STUDIO_HOME)' != '' and Exists('$(ICS_STUDIO_HOME)\ics-studio.props')" />
+          Condition="'$(_IcsStudioPropsImported)' != 'true' and '$(ICS_STUDIO_HOME)' != '' and Exists('$(ICS_STUDIO_HOME)\ics-studio.props')" />
   <Import Project="$(LocalAppData)\IcsStudio\ics-studio.props"
-          Condition="'$(ICS_STUDIO_HOME)' == '' and '$(LocalAppData)' != '' and Exists('$(LocalAppData)\IcsStudio\ics-studio.props')" />
+          Condition="'$(_IcsStudioPropsImported)' != 'true' and '$(ICS_STUDIO_HOME)' == '' and '$(LocalAppData)' != '' and Exists('$(LocalAppData)\IcsStudio\ics-studio.props')" />
   <Import Project="$(HOME)/.local/share/IcsStudio/ics-studio.props"
-          Condition="'$(ICS_STUDIO_HOME)' == '' and '$(LocalAppData)' == '' and '$(HOME)' != '' and Exists('$(HOME)/.local/share/IcsStudio/ics-studio.props')" />
+          Condition="'$(_IcsStudioPropsImported)' != 'true' and '$(ICS_STUDIO_HOME)' == '' and '$(LocalAppData)' == '' and '$(HOME)' != '' and Exists('$(HOME)/.local/share/IcsStudio/ics-studio.props')" />
+  <PropertyGroup>
+    <_IcsStudioPropsImported>true</_IcsStudioPropsImported>
+  </PropertyGroup>
 
   <PropertyGroup>
     <!-- Unified flat ICS NativeAOT SDK root (computed relative to build\msbuild\ICS.NativeAot.targets) -->
@@ -108,7 +111,9 @@
     <IcsBootManifestPython Condition="'$(IcsBootManifestPython)' == '' and '$(OS)' == 'Windows_NT'">python</IcsBootManifestPython>
     <IcsBootManifestPython Condition="'$(IcsBootManifestPython)' == '' and '$(OS)' != 'Windows_NT'">python3</IcsBootManifestPython>
     <IcsFirmwarePackagePython Condition="'$(IcsFirmwarePackagePython)' == ''">$(IcsBootManifestPython)</IcsFirmwarePackagePython>
+    <IcsElfManifestPython Condition="'$(IcsElfManifestPython)' == ''">$(IcsFirmwarePackagePython)</IcsElfManifestPython>
     <_IcsFirmwarePackageTool>$(NuttxNativeAotSdkRoot)\tools\nativeaot-link\firmware_package.py</_IcsFirmwarePackageTool>
+    <_IcsElfManifestTool>$(NuttxNativeAotSdkRoot)\tools\nativeaot-link\emit_icself.py</_IcsElfManifestTool>
     <_IcsBinMakeTool>$(NuttxNativeAotSdkRoot)\tools\binmake\BinMake.exe</_IcsBinMakeTool>
     <_IcsBootManifestToolDir>$(NuttxNativeAotSdkRoot)\tools\boot-manifest</_IcsBootManifestToolDir>
     <_IcsBootManifestGenerator>$(_IcsBootManifestToolDir)\generate_boot_manifest.py</_IcsBootManifestGenerator>
@@ -421,7 +426,33 @@
     <PropertyGroup>
       <NativeBinary Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'">$(_IcsNativeAotUserBuildDir)\$(IcsNativeAotTargetName)</NativeBinary>
       <NativeBinary Condition="'$(IcsNativeAotSkipFinalLink)' == 'true'">$(NativeObject)</NativeBinary>
+      <_IcsBoardManifestPath Condition="'$(_IcsBoardSupportPackage)' != ''">$(_IcsBoardSupportPackage)\runtime-board.icsboard</_IcsBoardManifestPath>
+      <_IcsElfTargetBaseName>$([System.IO.Path]::GetFileNameWithoutExtension('$(IcsNativeAotTargetName)'))</_IcsElfTargetBaseName>
+      <_IcsElfManifestOutput>$(_IcsNativeAotUserBuildDir)\$(_IcsElfTargetBaseName).icself</_IcsElfManifestOutput>
+      <_IcsElfOptimize Condition="'$(Optimize)' == 'true'">true</_IcsElfOptimize>
+      <_IcsElfOptimize Condition="'$(_IcsElfOptimize)' == '' and '$(Optimize)' == 'false'">false</_IcsElfOptimize>
+      <_IcsElfOptimize Condition="'$(_IcsElfOptimize)' == '' and '$(_IcsManagedConfigurationUpper)' == 'RELEASE'">true</_IcsElfOptimize>
+      <_IcsElfOptimize Condition="'$(_IcsElfOptimize)' == ''">false</_IcsElfOptimize>
+      <_IcsElfDebugTypeLower>$([System.String]::Copy('$(DebugType)').Trim().ToLowerInvariant())</_IcsElfDebugTypeLower>
+      <_IcsElfDebugInfo Condition="'$(_IcsElfDebugTypeLower)' == 'none' or '$(DebugSymbols)' == 'false' or '$(NativeDebugSymbols)' == 'false'">false</_IcsElfDebugInfo>
+      <_IcsElfDebugInfo Condition="'$(_IcsElfDebugInfo)' == ''">true</_IcsElfDebugInfo>
+      <_IcsElfOptimizationPrefArg Condition="'$(OptimizationPreference)' != ''">--optimization-preference &quot;$(OptimizationPreference)&quot;</_IcsElfOptimizationPrefArg>
     </PropertyGroup>
+
+    <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and !Exists('$(NativeBinary)')"
+           Text="CMake build did not produce expected native ELF binary: $(NativeBinary)" />
+    <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and !Exists('$(_IcsElfManifestTool)')"
+           Text="ICS SDK is invalid: ELF manifest emitter not found: $(_IcsElfManifestTool)" />
+    <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and !Exists('$(_IcsBoardManifestPath)')"
+           Text="Board runtime manifest not found: $(_IcsBoardManifestPath)" />
+    <Exec Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'"
+          Command="&quot;$(IcsElfManifestPython)&quot; &quot;$(_IcsElfManifestTool)&quot; --board-manifest &quot;$(_IcsBoardManifestPath)&quot; --output &quot;$(_IcsElfManifestOutput)&quot; --image-kind &quot;$(IcsNativeAotImageKind)&quot; --configuration &quot;$(_IcsBuildConfiguration)&quot; --optimize &quot;$(_IcsElfOptimize)&quot; --debug-info &quot;$(_IcsElfDebugInfo)&quot; $(_IcsElfOptimizationPrefArg)"
+          WorkingDirectory="$(_IcsNativeAotUserDir)"
+          IgnoreExitCode="false"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="High"
+          StandardErrorImportance="High" />
+
     <ItemGroup>
       <NativeLibrary Remove="@(NativeLibrary)" />
     </ItemGroup>

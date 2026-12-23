@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "displayName": "ICS stm32h743-aot-base (.NET NativeAOT Runtime)",
   "board": "stm32h743-aot-base",
+  "chip": {
+    "part": "STM32H743XIH6",
+    "family": "stm32h7"
+  },
   "arch": {
     "targetArch": "arm",
     "cpuFlags": [
@@ -15,6 +19,16 @@
       "STM32H7",
       "STM32H743xx"
     ]
+  },
+  "memory": {
+    "flash": {
+      "base": "0x08000000",
+      "size": "0x00200000"
+    },
+    "ram": {
+      "base": "0x24000000",
+      "size": "0x00080000"
+    }
   },
   "layout": {
     "alignment": "0x400",
