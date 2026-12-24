@@ -221,6 +221,18 @@ def build_manifest(
     if not isinstance(document, dict):
         raise ManifestError("board manifest root must be a JSON object")
 
+    kind = document.get("kind")
+    if kind != "runtime-board":
+        raise ManifestError(
+            f"board manifest {board_manifest_path} must declare kind='runtime-board', got {kind!r}"
+        )
+
+    runtime_board = document.get("runtimeBoard")
+    if not isinstance(runtime_board, dict):
+        raise ManifestError(
+            "board manifest must contain a 'runtimeBoard' object (module.icsmod)"
+        )
+
     kind_key = image_kind.strip().lower()
     if kind_key not in VALID_IMAGE_KINDS:
         expected = ", ".join(VALID_IMAGE_KINDS.values())
@@ -229,12 +241,12 @@ def build_manifest(
     config_clean = validate_portable_token(configuration, "build.configuration")
 
     board = validate_portable_token(
-        require_non_empty_str(document, "board", "board manifest"), "board"
+        require_non_empty_str(runtime_board, "board", "runtimeBoard"), "board"
     )
 
-    chip_raw = document.get("chip")
+    chip_raw = runtime_board.get("chip")
     if not isinstance(chip_raw, dict):
-        raise ManifestError("board manifest is missing 'chip' object")
+        raise ManifestError("board manifest is missing 'runtimeBoard.chip' object")
     chip: dict[str, str] = {
         "part": validate_portable_token(
             require_non_empty_str(chip_raw, "part", "chip"), "chip.part"
@@ -249,20 +261,20 @@ def build_manifest(
             raise ManifestError("chip.targetName must be a string when present")
         chip["targetName"] = validate_portable_token(target_name, "chip.targetName")
 
-    memory_raw = document.get("memory")
+    memory_raw = runtime_board.get("memory")
     if not isinstance(memory_raw, dict):
-        raise ManifestError("board manifest is missing 'memory' object")
+        raise ManifestError("board manifest is missing 'runtimeBoard.memory' object")
     memory = {
         "flash": parse_memory_region(memory_raw, "flash"),
         "ram": parse_memory_region(memory_raw, "ram"),
     }
 
-    target = parse_target(document.get("arch"))
+    target = parse_target(runtime_board.get("arch"))
 
-    if "rtos" in document:
-        rtos_raw = document["rtos"]
+    if "rtos" in runtime_board:
+        rtos_raw = runtime_board["rtos"]
         if not isinstance(rtos_raw, str):
-            raise ManifestError("board manifest 'rtos' must be a non-empty string when present")
+            raise ManifestError("runtimeBoard.rtos must be a non-empty string when present")
         rtos = validate_portable_token(rtos_raw, "rtos").lower()
     else:
         rtos = "nuttx"

@@ -12,17 +12,18 @@
 - **构建脚本（`build/`）**：MSBuild `.targets`（`build/msbuild/ICS.NativeAot.targets`）与 CMake 链接模板；
 - **打包工具（`tools/`）**：`BinMake`（V13 签名与升级包制作）、`boot-manifest` 与链接脚本生成工具；
 - **交叉编译器工具链（`toolchain/`）**：与底座 ABI 严格匹配的 `.NET 10` NativeAOT ILC 编译器（`compiler/ilc.exe`）与托管 BCL（不含 `.pdb` 调试符号）；
-- **板级预编译运行时（`runtimes/`）**：各受支持开发板的加密底座固件（`ics_nuttx_aot_runtime_enc.bin`）、导出符号地址表（`nuttx_symbols.ld`）、内存布局（`nativeaot-layout.json`）与 PAL 静态库（不含任何 `.elf` 文件）。
+- **板级预编译运行时（`runtimes/`）**：各受支持开发板的加密底座固件（`ics_nuttx_aot_runtime_enc.bin`）、导出符号地址表（`nuttx_symbols.ld`）、板级清单与内存布局（`module.icsmod`，`kind: "runtime-board"`）与 PAL 静态库（不含任何 `.elf` 文件）。
 
 ### 目录结构
 
 ```text
 ics-nativeaot-sdk/
-├── sdk.icssdk                  # SDK 元数据与版本号
+├── package.icspkg              # 仓库包索引（统一注册 SDK 与参考板级底座）
+├── module.icsmod               # SDK 模块清单（kind: "nativeaot-sdk"）
 ├── build/                      # MSBuild .targets 与 CMake 链接模板
 ├── tools/                      # BinMake 与链接辅助脚本
 ├── toolchain/                  # 唯一一套 .NET 10 NativeAOT ILC + BCL
-└── runtimes/                   # 各开发板预编译运行时
+└── runtimes/                   # 各开发板预编译运行时（各自提供 module.icsmod）
     ├── stm32h723-aot-base/
     └── stm32h743-aot-base/
 ```
@@ -36,14 +37,13 @@ ics-nativeaot-sdk/
 ### 安装方式
 
 #### 方式 1：通过 ICS 嵌入式工作台（推荐）
-1. 打开 **ICS 嵌入式工作台** → 切换到左侧 **「C# AOT SDK」** 页；
-2. 点击 **「刷新」** 并选择版本在线安装，或点击 **「注册本地 SDK 目录」** 挂载已克隆的本地目录（支持完全离线使用）；
-3. 在 **「工程与环境」** 页的 `ARM GCC` 行点击 **「指定目录」** 配置支持 TLS 的 `arm-none-eabi-gcc`。
+1. 打开 **ICS 嵌入式工作台** → 在 **「在线目录」** 安装 `ics-nativeaot-sdk`，或在 **「已安装模块」** 点击注册本地目录挂载已克隆的仓库（一次同步注册 `ICS.NativeAot.Sdk` 与全部内置 `runtime-board` 板级底座，支持完全离线使用）；
+2. 在 **「工程与环境」** 页的 `ARM GCC` 行点击 **「指定目录」** 配置支持 TLS 的 `arm-none-eabi-gcc`。
 
 #### 方式 2：命令行（CLI）
 ```powershell
-# 注册本机 SDK 目录
-ics-studio aot-sdk register D:\Project\ics-nativeaot-sdk
+# 注册本机 SDK 与内置板级底座仓库（读取 package.icspkg）
+ics-studio register D:\Project\ics-nativeaot-sdk
 
 # 指定支持 TLS 的定制版 ARM GCC
 ics-studio config set-arm-gcc D:\Tools\arm-none-eabi-gcc
@@ -61,13 +61,13 @@ ics-studio doctor
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <IcsBoard>stm32h743-aot-base</IcsBoard>
     <IcsNativeAotImageKind>Full</IcsNativeAotImageKind>
     <IcsNativeAotExecutionMode>RAM</IcsNativeAotExecutionMode>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="ICS.NativeAot.Sdk" Version="1.0.0" />
+    <PackageReference Include="ICS.Board.stm32h743-aot-base" Version="1.0.0" />
     <!-- 按需引用纯 C# 外设 / UI NuGet 库 -->
     <PackageReference Include="NuttX.Typed" Version="1.0.0" />
   </ItemGroup>
@@ -107,17 +107,18 @@ ics-studio new --c-static-lib --name MyNativeLib --out ..\MyNativeLib
 - **Build System (`build/`)**: MSBuild targets (`build/msbuild/ICS.NativeAot.targets`) and CMake link templates.
 - **Packaging Tools (`tools/`)**: `BinMake` (V13 signing and firmware packaging), `boot-manifest`, and linker script generators.
 - **Cross-Compiler Toolchain (`toolchain/`)**: ABI-matched `.NET 10` NativeAOT ILC compiler (`compiler/ilc.exe`) and managed BCL libraries (`.pdb` symbols stripped).
-- **Prebuilt Board Runtimes (`runtimes/`)**: Encrypted base runtime firmware (`ics_nuttx_aot_runtime_enc.bin`), exported symbol table (`nuttx_symbols.ld`), memory layout (`nativeaot-layout.json`), and PAL static archives per supported board (zero `.elf` files).
+- **Prebuilt Board Runtimes (`runtimes/`)**: Encrypted base runtime firmware (`ics_nuttx_aot_runtime_enc.bin`), exported symbol table (`nuttx_symbols.ld`), board manifest and memory layout (`module.icsmod`, `kind: "runtime-board"`), and PAL static archives per supported board (zero `.elf` files).
 
 ### Repository Layout
 
 ```text
 ics-nativeaot-sdk/
-├── sdk.icssdk                  # SDK metadata & version
+├── package.icspkg              # Package index registering the SDK & reference runtime boards
+├── module.icsmod               # SDK module manifest (kind: "nativeaot-sdk")
 ├── build/                      # MSBuild .targets & CMake link templates
 ├── tools/                      # BinMake & link helper scripts
 ├── toolchain/                  # Single .NET 10 NativeAOT ILC + BCL
-└── runtimes/                   # Prebuilt board runtimes
+└── runtimes/                   # Prebuilt board runtimes (each with module.icsmod)
     ├── stm32h723-aot-base/
     └── stm32h743-aot-base/
 ```
@@ -131,14 +132,13 @@ ics-nativeaot-sdk/
 ### Installation
 
 #### Option 1: ICS Embedded Studio (Recommended)
-1. Open **ICS Embedded Studio** → go to the **C# AOT SDK** tab.
-2. Click **Refresh** to install from the online catalog, or click **Register Local SDK** to mount a local/offline clone.
-3. Open the **Environment** tab and click **Browse** on the **ARM GCC** row to select your TLS-enabled `arm-none-eabi-gcc` directory.
+1. Open **ICS Embedded Studio** → install `ics-nativeaot-sdk` from the **Catalog** tab, or register a local/offline clone in **Installed Modules** (registers `ICS.NativeAot.Sdk` and all bundled `runtime-board` packages together).
+2. Open the **Environment** tab and click **Browse** on the **ARM GCC** row to select your TLS-enabled `arm-none-eabi-gcc` directory.
 
 #### Option 2: CLI
 ```powershell
-# Register a local SDK directory
-ics-studio aot-sdk register D:\Project\ics-nativeaot-sdk
+# Register a local SDK & runtime boards repository (reads package.icspkg)
+ics-studio register D:\Project\ics-nativeaot-sdk
 
 # Configure the custom TLS-enabled ARM GCC
 ics-studio config set-arm-gcc D:\Tools\arm-none-eabi-gcc
@@ -156,13 +156,13 @@ ics-studio doctor
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <IcsBoard>stm32h743-aot-base</IcsBoard>
     <IcsNativeAotImageKind>Full</IcsNativeAotImageKind>
     <IcsNativeAotExecutionMode>RAM</IcsNativeAotExecutionMode>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="ICS.NativeAot.Sdk" Version="1.0.0" />
+    <PackageReference Include="ICS.Board.stm32h743-aot-base" Version="1.0.0" />
     <!-- Optional pure C# NuGet libraries -->
     <PackageReference Include="NuttX.Typed" Version="1.0.0" />
   </ItemGroup>

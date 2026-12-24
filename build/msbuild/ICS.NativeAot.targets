@@ -1,4 +1,11 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Unified ICS NativeAOT SDK root (computed relative to build\msbuild\ICS.NativeAot.targets).
+       Defined before importing ics-studio.props so a stale pre-upgrade ics-studio.props cannot
+       poison IcsNativeAotSdkRoot while preserving explicit -p:, .csproj, and shell .props values. -->
+  <PropertyGroup>
+    <IcsNativeAotSdkRoot Condition="'$(IcsNativeAotSdkRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</IcsNativeAotSdkRoot>
+  </PropertyGroup>
+
   <!-- Import single-file user settings (IcsArmToolchainBin, etc.) from ICS Embedded Studio -->
   <Import Project="$(ICS_STUDIO_HOME)\ics-studio.props"
           Condition="'$(_IcsStudioPropsImported)' != 'true' and '$(ICS_STUDIO_HOME)' != '' and Exists('$(ICS_STUDIO_HOME)\ics-studio.props')" />
@@ -11,21 +18,8 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <!-- Unified flat ICS NativeAOT SDK root (computed relative to build\msbuild\ICS.NativeAot.targets) -->
-    <NuttxNativeAotSdkRoot Condition="'$(NuttxNativeAotSdkRoot)' == '' and '$(IcsCSharpSdk)' != ''">$(IcsCSharpSdk)</NuttxNativeAotSdkRoot>
-    <NuttxNativeAotSdkRoot Condition="'$(NuttxNativeAotSdkRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</NuttxNativeAotSdkRoot>
-    <IcsCSharpSdk Condition="'$(IcsCSharpSdk)' == '' and '$(NuttxNativeAotSdkRoot)' != ''">$(NuttxNativeAotSdkRoot)</IcsCSharpSdk>
-
-    <!-- Board selection: NuttxBoard / IcsBoard -> $(NuttxNativeAotSdkRoot)\runtimes\$(NuttxBoard) -->
-    <NuttxBoard Condition="'$(NuttxBoard)' == '' and '$(IcsBoard)' != ''">$(IcsBoard)</NuttxBoard>
-    <IcsBoard Condition="'$(IcsBoard)' == '' and '$(NuttxBoard)' != ''">$(NuttxBoard)</IcsBoard>
-    <IcsBoardSupportPackage Condition="'$(IcsBoardSupportPackage)' == '' and '$(NuttxRuntimeBoardRoot)' != ''">$(NuttxRuntimeBoardRoot)</IcsBoardSupportPackage>
-    <IcsBoardSupportPackage Condition="'$(IcsBoardSupportPackage)' == '' and '$(NuttxBoard)' != ''">$(NuttxNativeAotSdkRoot)\runtimes\$(NuttxBoard)</IcsBoardSupportPackage>
-    <IcsNativeAotImageKind Condition="'$(IcsNativeAotImageKind)' == '' and '$(NuttxAotImageKind)' != ''">$(NuttxAotImageKind)</IcsNativeAotImageKind>
-    <IcsNativeAotExecutionMode Condition="'$(IcsNativeAotExecutionMode)' == '' and '$(NuttxAotExecMode)' != ''">$(NuttxAotExecMode)</IcsNativeAotExecutionMode>
-
     <IcsEnableNuttxAot>false</IcsEnableNuttxAot>
-    <IcsEnableNuttxAot Condition="'$(NuttxNativeAotSdkRoot)' != '' and '$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'linux-arm'">true</IcsEnableNuttxAot>
+    <IcsEnableNuttxAot Condition="'$(IcsNativeAotSdkRoot)' != '' and '$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'linux-arm'">true</IcsEnableNuttxAot>
 
     <!-- Zero-boilerplate defaults for NuttX NativeAOT user projects -->
     <DisableUnsupportedError Condition="'$(DisableUnsupportedError)' == '' and '$(IcsEnableNuttxAot)' == 'true'">true</DisableUnsupportedError>
@@ -33,9 +27,7 @@
     <AllowUnsafeBlocks Condition="'$(AllowUnsafeBlocks)' == '' and '$(IcsEnableNuttxAot)' == 'true'">true</AllowUnsafeBlocks>
 
     <!-- Resolve bundled .NET 10 NativeAOT toolchain directly from unified SDK root -->
-    <IcsToolchainDir Condition="'$(IcsToolchainDir)' == '' and '$(NuttxIlcRoot)' != ''">$(NuttxIlcRoot)</IcsToolchainDir>
-    <IcsToolchainDir Condition="'$(IcsToolchainDir)' == ''">$(NuttxNativeAotSdkRoot)\toolchain</IcsToolchainDir>
-    <_NuttxIlcRoot>$(IcsToolchainDir)</_NuttxIlcRoot>
+    <IcsToolchainDir Condition="'$(IcsToolchainDir)' == ''">$(IcsNativeAotSdkRoot)\toolchain</IcsToolchainDir>
 
     <!-- Protected assembly support: user sets IcsProtectedAssemblyLicense in their csproj to enable encryption -->
     <!-- Must be before IlcToolsPath so the condition resolves correctly -->
@@ -63,11 +55,11 @@
     <_IcsNativeAotReferenceConfigurationUpper Condition="'$(IcsNativeAotReferenceConfiguration)' != ''">$([System.String]::Copy('$(IcsNativeAotReferenceConfiguration)').ToUpperInvariant())</_IcsNativeAotReferenceConfigurationUpper>
     <_IcsNativeAotReferenceConfigurationCanonical Condition="'$(_IcsNativeAotReferenceConfigurationUpper)' == 'DEBUG'">Debug</_IcsNativeAotReferenceConfigurationCanonical>
     <_IcsNativeAotReferenceConfigurationCanonical Condition="'$(_IcsNativeAotReferenceConfigurationUpper)' == 'RELEASE'">Release</_IcsNativeAotReferenceConfigurationCanonical>
-    <_IcsIlcBasePath Condition="'$(_IcsIlcBasePath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(OS)' == 'Windows_NT' and '$(_IcsNativeAotReferenceConfigurationCanonical)' != ''">$(_NuttxIlcRoot)\runtime\linux-arm\net10\$(_IcsNativeAotReferenceConfigurationCanonical)</_IcsIlcBasePath>
+    <_IcsIlcBasePath Condition="'$(_IcsIlcBasePath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(OS)' == 'Windows_NT' and '$(_IcsNativeAotReferenceConfigurationCanonical)' != ''">$(IcsToolchainDir)\runtime\linux-arm\net10\$(_IcsNativeAotReferenceConfigurationCanonical)</_IcsIlcBasePath>
     <!-- IlcToolsPath: on Windows point at the SDK-shipped ilc.exe; on Linux,
          leave it empty so ILC's RID-based default (runtime.linux-x64.../ilc)
          is used instead of trying to execute a Windows .exe. -->
-    <IlcToolsPath Condition="'$(IlcToolsPath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(OS)' == 'Windows_NT'">$(_NuttxIlcRoot)\compiler</IlcToolsPath>
+    <IlcToolsPath Condition="'$(IlcToolsPath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(OS)' == 'Windows_NT'">$(IcsToolchainDir)\compiler</IlcToolsPath>
     <IlcFrameworkNativePath Condition="'$(IlcFrameworkNativePath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(_IcsIlcBasePath)' != ''">$(_IcsIlcBasePath)\native</IlcFrameworkNativePath>
     <IlcFrameworkPath Condition="'$(IlcFrameworkPath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(_IcsIlcBasePath)' != ''">$(_IcsIlcBasePath)\lib</IlcFrameworkPath>
     <IlcSdkPath Condition="'$(IlcSdkPath)' == '' and '$(IcsEnableNuttxAot)' == 'true' and '$(_IcsIlcBasePath)' != ''">$(_IcsIlcBasePath)\native</IlcSdkPath>
@@ -112,10 +104,10 @@
     <IcsBootManifestPython Condition="'$(IcsBootManifestPython)' == '' and '$(OS)' != 'Windows_NT'">python3</IcsBootManifestPython>
     <IcsFirmwarePackagePython Condition="'$(IcsFirmwarePackagePython)' == ''">$(IcsBootManifestPython)</IcsFirmwarePackagePython>
     <IcsElfManifestPython Condition="'$(IcsElfManifestPython)' == ''">$(IcsFirmwarePackagePython)</IcsElfManifestPython>
-    <_IcsFirmwarePackageTool>$(NuttxNativeAotSdkRoot)\tools\nativeaot-link\firmware_package.py</_IcsFirmwarePackageTool>
-    <_IcsElfManifestTool>$(NuttxNativeAotSdkRoot)\tools\nativeaot-link\emit_icself.py</_IcsElfManifestTool>
-    <_IcsBinMakeTool>$(NuttxNativeAotSdkRoot)\tools\binmake\BinMake.exe</_IcsBinMakeTool>
-    <_IcsBootManifestToolDir>$(NuttxNativeAotSdkRoot)\tools\boot-manifest</_IcsBootManifestToolDir>
+    <_IcsFirmwarePackageTool>$(IcsNativeAotSdkRoot)\tools\nativeaot-link\firmware_package.py</_IcsFirmwarePackageTool>
+    <_IcsElfManifestTool>$(IcsNativeAotSdkRoot)\tools\nativeaot-link\emit_icself.py</_IcsElfManifestTool>
+    <_IcsBinMakeTool>$(IcsNativeAotSdkRoot)\tools\binmake\BinMake.exe</_IcsBinMakeTool>
+    <_IcsBootManifestToolDir>$(IcsNativeAotSdkRoot)\tools\boot-manifest</_IcsBootManifestToolDir>
     <_IcsBootManifestGenerator>$(_IcsBootManifestToolDir)\generate_boot_manifest.py</_IcsBootManifestGenerator>
     <_IcsBootManifestDumpTool>$(_IcsBootManifestToolDir)\dump_boot_manifest.py</_IcsBootManifestDumpTool>
     <_IcsBootManifestFullTemplate>$(_IcsBootManifestToolDir)\ics.bootmanifest.full.json</_IcsBootManifestFullTemplate>
@@ -174,21 +166,27 @@
            Text="ICS NativeAOT $(_IcsNativeAotReferenceConfigurationCanonical) reference universe is incomplete: $(_IcsIlcBasePath). Expected bundled toolchain at '$(IcsToolchainDir)'." />
   </Target>
 
+  <Target Name="IcsValidateRuntimeAbi"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(IcsBoardRuntimeAbi)' != '' and '$(IcsNativeAotRuntimeAbi)' != ''">
+    <Error Code="ICSABI001"
+           Condition="'$(IcsBoardRuntimeAbi)' != '$(IcsNativeAotRuntimeAbi)'"
+           Text="Runtime ABI mismatch: board package '$(IcsBoard)' declares runtimeAbi '$(IcsBoardRuntimeAbi)', but ICS NativeAOT SDK declares runtimeAbi '$(IcsNativeAotRuntimeAbi)'. Install a compatible runtime-board package or SDK version." />
+  </Target>
+
   <Target Name="IcsValidateBoardRuntime"
           BeforeTargets="PrepareForBuild"
           Condition="'$(IcsEnableNuttxAot)' == 'true' and '$(IcsNativeAotSkipFinalLink)' != 'true'">
-    <ItemGroup Condition="Exists('$(NuttxNativeAotSdkRoot)\runtimes')">
-      <_NuttxAvailableBoardManifest Include="$(NuttxNativeAotSdkRoot)\runtimes\**\runtime-board.icsboard" />
-    </ItemGroup>
     <PropertyGroup>
-      <_NuttxAvailableBoards>@(_NuttxAvailableBoardManifest->'%(RecursiveDir)', ', ')</_NuttxAvailableBoards>
-      <_NuttxAvailableBoards>$([System.String]::Copy('$(_NuttxAvailableBoards)').Replace('\', '').Replace('/', ''))</_NuttxAvailableBoards>
-      <_NuttxAvailableBoards Condition="'$(_NuttxAvailableBoards)' == ''">(none found under $(NuttxNativeAotSdkRoot)\runtimes)</_NuttxAvailableBoards>
+      <_IcsBoardSupportPackage Condition="'$(IcsBoardSupportPackage)' != ''">$([System.IO.Path]::GetFullPath('$(IcsBoardSupportPackage)'))</_IcsBoardSupportPackage>
+      <_IcsBoardManifestPath Condition="'$(_IcsBoardSupportPackage)' != ''">$(_IcsBoardSupportPackage)\module.icsmod</_IcsBoardManifestPath>
     </PropertyGroup>
     <Error Condition="'$(IcsBoardSupportPackage)' == ''"
-           Text="NuttxBoard (or IcsBoard / IcsBoardSupportPackage) is required. Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxAvailableBoards). Example: &lt;NuttxBoard&gt;stm32h723&lt;/NuttxBoard&gt;" />
-    <Error Condition="!Exists('$(IcsBoardSupportPackage)')"
-           Text="Board runtime directory not found: '$(IcsBoardSupportPackage)' (NuttxBoard='$(NuttxBoard)'). Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxAvailableBoards)." />
+           Text="IcsBoardSupportPackage is required. Add a &lt;PackageReference&gt; to a runtime-board package (for example &lt;PackageReference Include=&quot;ICS.Board.stm32h723-aot-base&quot; Version=&quot;1.0.0&quot; /&gt;) or set IcsBoardSupportPackage explicitly." />
+    <Error Condition="'$(_IcsBoardSupportPackage)' != '' and !Exists('$(_IcsBoardSupportPackage)')"
+           Text="Board runtime directory not found: '$(_IcsBoardSupportPackage)' (IcsBoard='$(IcsBoard)'). Ensure the referenced runtime-board package is registered and restored." />
+    <Error Condition="'$(_IcsBoardSupportPackage)' != '' and Exists('$(_IcsBoardSupportPackage)') and !Exists('$(_IcsBoardManifestPath)')"
+           Text="Board runtime manifest not found: '$(_IcsBoardManifestPath)' (IcsBoard='$(IcsBoard)'). Every runtime-board package must contain a 'module.icsmod' manifest." />
     <Error Condition="'$(IcsArmToolchainBin)' == ''"
            Text="IcsArmToolchainBin is not configured. NuttX NativeAOT requires an explicit TLS-enabled ARM GCC toolchain (system PATH fallback is disabled). Configure it in ICS Embedded Studio (Project &amp; Environment -&gt; Doctor -&gt; ARM GCC), run 'ics-studio config set-arm-gcc &lt;dir&gt;', or pass -p:IcsArmToolchainBin=&lt;dir&gt;." />
     <Error Condition="'$(IcsArmToolchainBin)' != '' and '$(_IcsGccBin)' == ''"
@@ -267,7 +265,7 @@
         DependsOnTargets="IlcCompile"
     Condition="'$(IcsEnableNuttxAot)' == 'true'">
       <Message Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'"
-               Text="NuttxNativeAotSdkRoot detected -> prepare nativeaot link and run CMake."
+               Text="IcsNativeAotSdkRoot detected -> prepare nativeaot link and run CMake."
                Importance="high" />
       <Message Condition="'$(IcsNativeAotSkipFinalLink)' == 'true'"
                Text="ICS NativeAOT compiler-only mode -> stage ILC artifacts and skip the board-specific native link."
@@ -285,7 +283,7 @@
     <_IcsBoardSdkDirForCmake Condition="'$(_IcsBoardSdkDir)' != ''">$([System.String]::Copy('$(_IcsBoardSdkDir)').Replace('\','/'))</_IcsBoardSdkDirForCmake>
     <_IcsUserProjectDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)'))</_IcsUserProjectDir>
     <_IcsUserProjectDirForCmake>$([System.String]::Copy('$(_IcsUserProjectDir)').Replace('\','/'))</_IcsUserProjectDirForCmake>
-    <_IcsNativeAotUserCmakeTemplate>$([System.IO.Path]::GetFullPath('$(NuttxNativeAotSdkRoot)\build\nativeaot\templates\CMakeLists.txt'))</_IcsNativeAotUserCmakeTemplate>
+    <_IcsNativeAotUserCmakeTemplate>$([System.IO.Path]::GetFullPath('$(IcsNativeAotSdkRoot)\build\nativeaot\templates\CMakeLists.txt'))</_IcsNativeAotUserCmakeTemplate>
     <_IcsGccBinForCmake Condition="'$(_IcsGccBin)' != ''">$([System.String]::Copy('$(_IcsGccBin)').Replace('\','/'))</_IcsGccBinForCmake>
     <_IcsGccBinCmakeArg Condition="'$(_IcsGccBinForCmake)' != ''">-DICS_NATIVEAOT_USER_TOOLCHAIN_DIR=&quot;$(_IcsGccBinForCmake)&quot;</_IcsGccBinCmakeArg>
 
@@ -315,26 +313,19 @@
     <_IcsExtraLibsCmake>$(_IcsNativeAotUserInputsDir)\extra_libs.cmake</_IcsExtraLibsCmake>
     <_IcsExtraLibsCmakeForCmake>$([System.String]::Copy('$(_IcsExtraLibsCmake)').Replace('\','/'))</_IcsExtraLibsCmakeForCmake>
     <!-- Normalize SDK path: strip trailing backslash to avoid cmake argument escaping issues -->
-    <_IcsCSharpSdkNormalized>$([System.String]::Copy('$(NuttxNativeAotSdkRoot)').TrimEnd('\').TrimEnd('/'))</_IcsCSharpSdkNormalized>
+    <_IcsNativeAotSdkRootNormalized>$([System.String]::Copy('$(IcsNativeAotSdkRoot)').TrimEnd('\').TrimEnd('/'))</_IcsNativeAotSdkRootNormalized>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(_targetOS)' != 'win'">
       <NativeBinary>$(NativeObject)</NativeBinary>
     </PropertyGroup>
 
-    <ItemGroup Condition="Exists('$(NuttxNativeAotSdkRoot)\runtimes')">
-      <_NuttxLinkAvailableBoardManifest Include="$(NuttxNativeAotSdkRoot)\runtimes\**\runtime-board.icsboard" />
-    </ItemGroup>
-    <PropertyGroup>
-      <_NuttxLinkAvailableBoards>@(_NuttxLinkAvailableBoardManifest->'%(RecursiveDir)', ', ')</_NuttxLinkAvailableBoards>
-      <_NuttxLinkAvailableBoards>$([System.String]::Copy('$(_NuttxLinkAvailableBoards)').Replace('\', '').Replace('/', ''))</_NuttxLinkAvailableBoards>
-      <_NuttxLinkAvailableBoards Condition="'$(_NuttxLinkAvailableBoards)' == ''">(none found under $(NuttxNativeAotSdkRoot)\runtimes)</_NuttxLinkAvailableBoards>
-    </PropertyGroup>
-
       <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and '$(IcsBoardSupportPackage)' == ''"
-        Text="NuttxBoard (or IcsBoard / IcsBoardSupportPackage) is required. Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxLinkAvailableBoards). Example: &lt;NuttxBoard&gt;stm32h723&lt;/NuttxBoard&gt;" />
+        Text="IcsBoardSupportPackage is required. Add a &lt;PackageReference&gt; to a runtime-board package (for example &lt;PackageReference Include=&quot;ICS.Board.stm32h723-aot-base&quot; Version=&quot;1.0.0&quot; /&gt;) or set IcsBoardSupportPackage explicitly." />
       <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and '$(IcsBoardSupportPackage)' != '' and !Exists('$(_IcsBoardSupportPackage)')"
-        Text="Board runtime directory not found: '$(_IcsBoardSupportPackage)' (NuttxBoard='$(NuttxBoard)'). Available boards in '$(NuttxNativeAotSdkRoot)\runtimes': $(_NuttxLinkAvailableBoards)." />
+        Text="Board runtime directory not found: '$(_IcsBoardSupportPackage)' (IcsBoard='$(IcsBoard)'). Ensure the referenced runtime-board package is registered and restored." />
+      <Error Condition="'$(IcsNativeAotSkipFinalLink)' != 'true' and '$(IcsBoardSupportPackage)' != '' and Exists('$(_IcsBoardSupportPackage)') and !Exists('$(_IcsBoardSupportPackage)\module.icsmod')"
+        Text="Board runtime manifest not found: '$(_IcsBoardSupportPackage)\module.icsmod' (IcsBoard='$(IcsBoard)')." />
       <Error Condition="'$(IcsNativeAotImageKind)' != 'Monolithic' and '$(IcsNativeAotImageKind)' != 'Full' and '$(IcsNativeAotImageKind)' != 'FrozenCore' and '$(IcsNativeAotImageKind)' != 'UserApp'"
         Text="Invalid IcsNativeAotImageKind '$(IcsNativeAotImageKind)'. Expected Monolithic, Full, FrozenCore, or UserApp." />
       <Error Condition="('$(IcsNativeAotImageKind)' == 'Full' or '$(IcsNativeAotImageKind)' == 'FrozenCore' or '$(IcsNativeAotImageKind)' == 'UserApp') and '$(_IcsNativeAotExecutionMode)' != 'RAM' and '$(_IcsNativeAotExecutionMode)' != 'XIP'"
@@ -408,7 +399,7 @@
                         Encoding="UTF-8" />
 
       <Exec Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'"
-        Command="cmake -S &quot;$(_IcsNativeAotUserDir)&quot; -B &quot;$(_IcsNativeAotUserBuildDir)&quot; -G &quot;$(IcsNativeAotUserCmakeGenerator)&quot; -DCMAKE_BUILD_TYPE=&quot;$(_IcsBuildConfiguration)&quot; -DICS_NATIVEAOT_USER_SDK=&quot;$(_IcsCSharpSdkNormalized)&quot; $(_IcsGccBinCmakeArg) -DICS_NATIVEAOT_USER_PROJECT_DIR=&quot;$(_IcsUserProjectDirForCmake)&quot; -DICS_BOARD_SUPPORT_PACKAGE=&quot;$(_IcsBoardSdkDirForCmake)&quot; -DICS_NATIVEAOT_USER_OBJECTS=&quot;$(_IcsNativeAotUserObjectsForCmake)&quot; -DICS_NATIVEAOT_USER_EXTRA_LIBS_CMAKE=&quot;$(_IcsExtraLibsCmakeForCmake)&quot; -DICS_NATIVEAOT_USER_MANAGED_DEBUG_INDEX_JSON=&quot;$(_IcsManagedDebugIndexJsonForCmake)&quot; -DICS_NATIVEAOT_IMAGE_KIND=&quot;$(IcsNativeAotImageKind)&quot; -DICS_NATIVEAOT_EXECUTION_MODE=&quot;$(_IcsNativeAotExecutionMode)&quot; -DICS_NATIVEAOT_BINMAKE_PACKAGE=&quot;$(IcsNativeAotEnableBinMake)&quot; -DICS_NATIVEAOT_USER_TARGET_NAME=&quot;$(IcsNativeAotTargetName)&quot; -DICS_NATIVEAOT_FROZENCORE_ELF=&quot;$(_IcsFrozenCoreElfForCmake)&quot; -DICS_NATIVEAOT_FROZENCORE_CONTRACT=&quot;$(_IcsFrozenCoreContractOutput)&quot; -DICS_NATIVEAOT_FROZENCORE_EXPORT_SYMBOLS=&quot;$(_IcsFrozenCoreExportSymbolsForCmake)&quot; -DICS_NATIVEAOT_FROZENCORE_EXPORTS_LD=&quot;$(_IcsFrozenCoreExportsForCmake)&quot; -DICS_NATIVEAOT_LINKER_ROOTS=&quot;$(_IcsLinkerRootsForCmake)&quot;"
+        Command="cmake -S &quot;$(_IcsNativeAotUserDir)&quot; -B &quot;$(_IcsNativeAotUserBuildDir)&quot; -G &quot;$(IcsNativeAotUserCmakeGenerator)&quot; -DCMAKE_BUILD_TYPE=&quot;$(_IcsBuildConfiguration)&quot; -DICS_NATIVEAOT_USER_SDK=&quot;$(_IcsNativeAotSdkRootNormalized)&quot; $(_IcsGccBinCmakeArg) -DICS_NATIVEAOT_USER_PROJECT_DIR=&quot;$(_IcsUserProjectDirForCmake)&quot; -DICS_BOARD_SUPPORT_PACKAGE=&quot;$(_IcsBoardSdkDirForCmake)&quot; -DICS_NATIVEAOT_USER_OBJECTS=&quot;$(_IcsNativeAotUserObjectsForCmake)&quot; -DICS_NATIVEAOT_USER_EXTRA_LIBS_CMAKE=&quot;$(_IcsExtraLibsCmakeForCmake)&quot; -DICS_NATIVEAOT_USER_MANAGED_DEBUG_INDEX_JSON=&quot;$(_IcsManagedDebugIndexJsonForCmake)&quot; -DICS_NATIVEAOT_IMAGE_KIND=&quot;$(IcsNativeAotImageKind)&quot; -DICS_NATIVEAOT_EXECUTION_MODE=&quot;$(_IcsNativeAotExecutionMode)&quot; -DICS_NATIVEAOT_BINMAKE_PACKAGE=&quot;$(IcsNativeAotEnableBinMake)&quot; -DICS_NATIVEAOT_USER_TARGET_NAME=&quot;$(IcsNativeAotTargetName)&quot; -DICS_NATIVEAOT_FROZENCORE_ELF=&quot;$(_IcsFrozenCoreElfForCmake)&quot; -DICS_NATIVEAOT_FROZENCORE_CONTRACT=&quot;$(_IcsFrozenCoreContractOutput)&quot; -DICS_NATIVEAOT_FROZENCORE_EXPORT_SYMBOLS=&quot;$(_IcsFrozenCoreExportSymbolsForCmake)&quot; -DICS_NATIVEAOT_FROZENCORE_EXPORTS_LD=&quot;$(_IcsFrozenCoreExportsForCmake)&quot; -DICS_NATIVEAOT_LINKER_ROOTS=&quot;$(_IcsLinkerRootsForCmake)&quot;"
         WorkingDirectory="$(_IcsNativeAotUserDir)"
         IgnoreExitCode="false"
         ConsoleToMSBuild="true"
@@ -426,7 +417,7 @@
     <PropertyGroup>
       <NativeBinary Condition="'$(IcsNativeAotSkipFinalLink)' != 'true'">$(_IcsNativeAotUserBuildDir)\$(IcsNativeAotTargetName)</NativeBinary>
       <NativeBinary Condition="'$(IcsNativeAotSkipFinalLink)' == 'true'">$(NativeObject)</NativeBinary>
-      <_IcsBoardManifestPath Condition="'$(_IcsBoardSupportPackage)' != ''">$(_IcsBoardSupportPackage)\runtime-board.icsboard</_IcsBoardManifestPath>
+      <_IcsBoardManifestPath Condition="'$(_IcsBoardSupportPackage)' != ''">$(_IcsBoardSupportPackage)\module.icsmod</_IcsBoardManifestPath>
       <_IcsElfTargetBaseName>$([System.IO.Path]::GetFileNameWithoutExtension('$(IcsNativeAotTargetName)'))</_IcsElfTargetBaseName>
       <_IcsElfManifestOutput>$(_IcsNativeAotUserBuildDir)\$(_IcsElfTargetBaseName).icself</_IcsElfManifestOutput>
       <_IcsElfOptimize Condition="'$(Optimize)' == 'true'">true</_IcsElfOptimize>
@@ -782,7 +773,7 @@
           Condition="'$(_IcsEnableProtectedAssembly)' == 'true'">
     <PropertyGroup>
       <_IcsUnprotectedAssembly>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)$(TargetName)$(TargetExt)'))</_IcsUnprotectedAssembly>
-      <_IcsProtectToolDir>$(_NuttxIlcRoot)\compiler</_IcsProtectToolDir>
+      <_IcsProtectToolDir>$(IcsToolchainDir)\compiler</_IcsProtectToolDir>
       <_IcsProtectTool>$(_IcsProtectToolDir)\ilc-protect-assembly$(_IcsExeSuffix)</_IcsProtectTool>
     </PropertyGroup>
     <Error Condition="!Exists('$(_IcsUnprotectedAssembly)')"

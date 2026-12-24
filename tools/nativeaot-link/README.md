@@ -11,7 +11,7 @@ Additional SDK tools:
   project-managed assemblies, Boot Manifest when applicable, and a per-file
   SHA-256 manifest; they are deployment artifacts and are never compiler inputs.
 - `gen_nativeaot_link_script.py`: generates Full, FrozenCore, and UserApp
-  RAM/XIP linker scripts from the board `nativeaot-layout.json`. UserApp generation
+  RAM/XIP linker scripts from the board `module.icsmod` (`kind: "runtime-board"`). UserApp generation
   also consumes the matching `FrozenCore.elf` so all four FrozenCore/UserApp
   execution-mode combinations use non-overlapping RAM and XIP ranges. Every image
   reserves the layout's `image_header_size` in its storage region for packaging.

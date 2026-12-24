@@ -44,7 +44,7 @@ find_program(ICS_NATIVEAOT_USER_GCC
 if(NOT ICS_NATIVEAOT_USER_GCC)
     message(FATAL_ERROR
         "Could not find arm-none-eabi-gcc${ICS_NATIVEAOT_USER_TOOLCHAIN_EXE_SUFFIX}. "
-        "Add arm-none-eabi-gcc to PATH or set NuttxArmGccBin / ICS_NATIVEAOT_USER_TOOLCHAIN_DIR.")
+        "Configure IcsArmToolchainBin, set ICS_NATIVEAOT_USER_TOOLCHAIN_DIR, or add arm-none-eabi-gcc to PATH.")
 endif()
 get_filename_component(ICS_NATIVEAOT_USER_TOOLCHAIN_DIR "${ICS_NATIVEAOT_USER_GCC}" DIRECTORY)
 message(STATUS "ICS NativeAOT user toolchain: ${ICS_NATIVEAOT_USER_TOOLCHAIN_DIR}")
@@ -63,30 +63,35 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Load board CPU flags and defines strictly from runtime-board.icsboard (single source of truth).
-set(_ics_board_manifest "${ICS_BOARD_SUPPORT_PACKAGE}/runtime-board.icsboard")
+# Load board CPU flags and defines strictly from module.icsmod (kind == "runtime-board").
+set(_ics_board_manifest "${ICS_BOARD_SUPPORT_PACKAGE}/module.icsmod")
 if(NOT EXISTS "${_ics_board_manifest}")
     message(FATAL_ERROR
         "Board runtime manifest not found: '${_ics_board_manifest}'. "
-        "Every ICS NativeAOT board runtime package must provide 'runtime-board.icsboard' with 'arch.cpuFlags'.")
+        "Every ICS NativeAOT board runtime package must provide 'module.icsmod' (kind='runtime-board') with 'runtimeBoard.arch.cpuFlags'.")
 endif()
 
 set(ICS_NATIVEAOT_USER_ARCH_FLAGS "")
 set(ICS_NATIVEAOT_BOARD_DEFINES "")
 file(READ "${_ics_board_manifest}" _ics_board_json)
-string(JSON _ics_cpu_flags_len ERROR_VARIABLE _ics_cpu_flags_err LENGTH "${_ics_board_json}" arch cpuFlags)
+string(JSON _ics_board_kind ERROR_VARIABLE _ics_board_kind_err GET "${_ics_board_json}" kind)
+if(_ics_board_kind_err OR NOT _ics_board_kind STREQUAL "runtime-board")
+    message(FATAL_ERROR
+        "Invalid board runtime manifest '${_ics_board_manifest}': expected top-level \"kind\": \"runtime-board\", got '${_ics_board_kind}'.")
+endif()
+string(JSON _ics_cpu_flags_len ERROR_VARIABLE _ics_cpu_flags_err LENGTH "${_ics_board_json}" runtimeBoard arch cpuFlags)
 if(NOT _ics_cpu_flags_err AND _ics_cpu_flags_len GREATER 0)
     math(EXPR _ics_cpu_flags_last "${_ics_cpu_flags_len} - 1")
     foreach(_idx RANGE 0 ${_ics_cpu_flags_last})
-        string(JSON _flag GET "${_ics_board_json}" arch cpuFlags ${_idx})
+        string(JSON _flag GET "${_ics_board_json}" runtimeBoard arch cpuFlags ${_idx})
         list(APPEND ICS_NATIVEAOT_USER_ARCH_FLAGS "${_flag}")
     endforeach()
 endif()
-string(JSON _ics_defines_len ERROR_VARIABLE _ics_defines_err LENGTH "${_ics_board_json}" arch defines)
+string(JSON _ics_defines_len ERROR_VARIABLE _ics_defines_err LENGTH "${_ics_board_json}" runtimeBoard arch defines)
 if(NOT _ics_defines_err AND _ics_defines_len GREATER 0)
     math(EXPR _ics_defines_last "${_ics_defines_len} - 1")
     foreach(_idx RANGE 0 ${_ics_defines_last})
-        string(JSON _def GET "${_ics_board_json}" arch defines ${_idx})
+        string(JSON _def GET "${_ics_board_json}" runtimeBoard arch defines ${_idx})
         list(APPEND ICS_NATIVEAOT_BOARD_DEFINES "${_def}")
     endforeach()
 endif()
@@ -94,12 +99,12 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ics_board_man
 
 if(NOT ICS_NATIVEAOT_USER_ARCH_FLAGS)
     message(FATAL_ERROR
-        "Missing or empty 'arch.cpuFlags' in '${_ics_board_manifest}'. "
-        "Declare target CPU/FPU/ABI flags (e.g. [\"-mcpu=cortex-m7\", \"-mthumb\", \"-mfpu=fpv5-d16\", \"-mfloat-abi=hard\"]) in runtime-board.icsboard.")
+        "Missing or empty 'runtimeBoard.arch.cpuFlags' in '${_ics_board_manifest}'. "
+        "Declare target CPU/FPU/ABI flags (e.g. [\"-mcpu=cortex-m7\", \"-mthumb\", \"-mfpu=fpv5-d16\", \"-mfloat-abi=hard\"]) in module.icsmod.")
 endif()
 
-message(STATUS "Board arch flags (runtime-board.icsboard): ${ICS_NATIVEAOT_USER_ARCH_FLAGS}")
-message(STATUS "Board defines (runtime-board.icsboard): ${ICS_NATIVEAOT_BOARD_DEFINES}")
+message(STATUS "Board arch flags (module.icsmod): ${ICS_NATIVEAOT_USER_ARCH_FLAGS}")
+message(STATUS "Board defines (module.icsmod): ${ICS_NATIVEAOT_BOARD_DEFINES}")
 
 set(ICS_NATIVEAOT_USER_C_COMPILE_FLAGS
     "-O1"
@@ -256,7 +261,7 @@ set(ICS_NATIVEAOT_FROZENCORE_EXPORT_SYMBOLS "" CACHE FILEPATH "ILC-generated Fro
 set(ICS_NATIVEAOT_FROZENCORE_EXPORTS_LD "" CACHE FILEPATH "Matching FrozenCore published symbol address script")
 set(ICS_NATIVEAOT_LINKER_ROOTS "" CACHE FILEPATH "ILC-generated exact linker roots for physical ABI assets and hydration targets")
 set(ICS_NATIVEAOT_USERAPP_LINKER_SCRIPT "${CMAKE_BINARY_DIR}/ics_userapp.ld" CACHE FILEPATH "UserApp linker script generated from ICS_NATIVEAOT_FROZENCORE_ELF")
-set(ICS_NATIVEAOT_LAYOUT "${ICS_BOARD_SUPPORT_PACKAGE}/runtime-board.icsboard" CACHE FILEPATH "Board NativeAOT execution layout (runtime-board.icsboard)")
+set(ICS_NATIVEAOT_LAYOUT "${ICS_BOARD_SUPPORT_PACKAGE}/module.icsmod" CACHE FILEPATH "Board NativeAOT execution layout (module.icsmod)")
 set(ICS_NATIVEAOT_EXECUTION_MODE "RAM" CACHE STRING "NativeAOT execution mode: RAM or XIP")
 set_property(CACHE ICS_NATIVEAOT_EXECUTION_MODE PROPERTY STRINGS RAM XIP)
 set(ICS_NATIVEAOT_BINMAKE_PACKAGE ON CACHE BOOL "Generate PackV13 S19/BIN with the board BinMake tool")

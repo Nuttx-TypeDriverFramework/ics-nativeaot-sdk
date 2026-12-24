@@ -110,9 +110,18 @@ def load_layout(path: Path) -> NativeAotLayout:
         ) from error
 
     if not isinstance(document, dict):
-        raise LayoutError("layout root must be a JSON object")
-    if "layout" in document and isinstance(document["layout"], dict):
-        document = document["layout"]
+        raise LayoutError("board manifest root must be a JSON object (module.icsmod)")
+    kind = document.get("kind")
+    if kind != "runtime-board":
+        raise LayoutError(
+            f"board manifest {path} must declare kind='runtime-board', got {kind!r}"
+        )
+    runtime_board = document.get("runtimeBoard")
+    if not isinstance(runtime_board, dict) or not isinstance(runtime_board.get("layout"), dict):
+        raise LayoutError(
+            "board manifest must contain a 'runtimeBoard.layout' object (module.icsmod)"
+        )
+    document = runtime_board["layout"]
     missing = ROOT_FIELDS - document.keys()
     extra = document.keys() - ROOT_FIELDS
     if missing:

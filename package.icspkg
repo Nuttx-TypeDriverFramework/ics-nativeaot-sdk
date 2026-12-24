@@ -1,0 +1,8 @@
+{
+  "displayName": "ICS .NET 10 NativeAOT SDK & Reference Boards",
+  "modules": [
+    ".",
+    "runtimes/stm32h723-aot-base",
+    "runtimes/stm32h743-aot-base"
+  ]
+}
