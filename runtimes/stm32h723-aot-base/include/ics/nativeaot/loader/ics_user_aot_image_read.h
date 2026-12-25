@@ -42,7 +42,8 @@ int ics_load_firmware_from_path(const char *firmware_path,
 int ics_load_firmware_from_memory(
     uintptr_t storage_address,
     RomMetaFirmwareInfo_t *fw_info,
-    struct IcsUserAotImageHeader *out_nativeaot_header);
+    struct IcsUserAotImageHeader *out_nativeaot_header,
+    bool invalidate_dcache);
 
 int ics_get_firmware_size_from_path(const char *firmware_path,
                                     uint32_t *out_firmware_size);

@@ -61,10 +61,20 @@
       ]
     },
     "baseFirmwareFile": "runtime/ics_nuttx_aot_runtime_enc.bin",
-    "baseFirmwareHash": "sha256:b8dd39ac0019b5b7dddfca418cb5f3838dabb3c06becbd049935b212126564a8",
+    "baseFirmwareHash": "sha256:0e190eee1e33ca20a1cad25bd32c60dc2f13d86f1156de7f27219f978cbfd930",
     "devicetree": {
       "dir": "devicetree",
       "baseBoardDll": "Stm32H723AotBase.dll"
+    },
+    "swdDebug": {
+      "protocolVersion": 1,
+      "cacheLineBytes": 32,
+      "debugRequestAddr": "0x24002100",
+      "bootContextAddr": "0x2400DEE0",
+      "debugReadyOffset": 64,
+      "manifestReadyOffset": 28,
+      "requestMagic0": "0x44424752",
+      "requestMagic1": "0xA55A1C50"
     }
   }
 }
